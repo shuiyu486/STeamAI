@@ -35,6 +35,8 @@ git apply --numstat -z <PATCH_PATH>
 git apply --check <PATCH_PATH>
 ```
 
+`git apply --check` 能通过，只说明修改处的上下文对得上。若文件已有未提交内容，拿干净 HEAD 制作的补丁仍可能基于错误的整份前像。保留现有修改，在隔离副本中从**当前工作文件**到希望交付的**完整后像**生成补丁；只在末尾增加文字不会移除其它位置的旧内容。变更后的补丁不能沿用旧审查或确认。
+
 patch 只允许修改 exact target set；拒绝 create/delete/rename/copy/mode change、binary patch、`/dev/null`、路径逃逸、未跟踪文件、symlink/reparse、非 Markdown 或不匹配 `learningTargets` 的 target。只扫描新增文本行执行 `denyPatterns`；tripwire 不替代 Reviewer 人工脱敏。
 
 ## 3. Batch review

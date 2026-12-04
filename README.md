@@ -187,7 +187,7 @@ artifact index 记录 case-relative path、SHA-256、bytes、来源和授权范�
 2. Reviewer 逐条只做 eligibility，检查证据、通用性、反例、重复/冲突、脱敏与目标资格。
 3. 将同主题 eligible candidates 组成一个或多个 batch；一个 batch 可修改同一 pack 中多个现有 Markdown targets。
 4. Reviewer 独立绑定完整未截断 patch、candidate/review SHA、canonical HEAD、target pre/postimage；behavioral batch 还必须绑定经 native prepare→逐 slot run→finalize 闭合所有预注册独立 control patches 的 current `go` calibration、解盲前一次读取 immutable `blind-review.json` 后形成的 exact blind decision（packet path/SHA、preferred entry/output SHA）、`pass`/`improved`/`V3` promotion、matched runtime/contract run bundle，以及该 run 对应的 exact `reveal.json` path/SHA，且被评估的是最终完整 patch，才可给出 accepted batch review。
-5. 原生 helper 生成零写入 exact preview；只有 `CONFIRM STEAMAI LEARNING BATCH <identity>` 才会 Apply。
+5. 原生 helper 生成零写入 exact preview；只有 `CONFIRM STEAMAI LEARNING BATCH <identity>` 才会 Apply。如果提示「工作树前像」不同，是制作补丁时的文件和现在不同，不是缺权限。不要清掉现有修改；由 Commander 核对完整文件后重新出补丁、送审。
 6. Apply 只改变 canonical working-tree targets；HEAD、index、当前 case snapshot 不变；失败只恢复本 batch targets；不自动 `git add`、commit 或 push。
 
 未确认 candidate 留在来源 case，不扫描或汇总其它 case。verified-learning 引入前创建的项目仍可继续原任务。显式更新框架文件不会迁移旧记录，也不补造评测工作目录；缺少完整合同或所需目录时仍拒绝新版 learning preview/apply，不猜测旧字段。后续 field outcome 只由对应 case 用户逐份 opt-in，negative/inconclusive 也永久保留；单个 case 不足以 V4，也不建立 Hub、inbox 或经验数据库。已确认并应用的 working-tree bytes 可立即供本机后续 Fresh 使用；Git history 最终自然汇聚用户另行授权 commit/push 的通用经验。

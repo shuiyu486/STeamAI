@@ -492,29 +492,29 @@ func destinationAllowed(destination, pack string, patterns []string) bool {
 	return false
 }
 
-func hasExactFullIndexLine(patch, target, oldBlob string) bool {
+func fullIndexPreimage(patch, target string) (string, bool) {
 	header := "diff --git a/" + target + " b/" + target + "\n"
 	_, section, found := strings.Cut(patch, header)
 	if !found {
-		return false
+		return "", false
 	}
 	section, _, _ = strings.Cut(section, "\ndiff --git ")
-	count := 0
+	var preimage string
 	for line := range strings.SplitSeq(section, "\n") {
 		if !strings.HasPrefix(line, "index ") {
 			continue
 		}
 		fields := strings.Fields(line)
-		if len(fields) != 3 || fields[2] != "100644" {
-			return false
+		if preimage != "" || len(fields) != 3 || fields[2] != "100644" {
+			return "", false
 		}
-		oldNew := strings.Split(fields[1], "..")
-		if len(oldNew) != 2 || oldNew[0] != oldBlob || !hexGit.MatchString(oldNew[1]) {
-			return false
+		old, next, ok := strings.Cut(fields[1], "..")
+		if !ok || !hexGit.MatchString(old) || !hexGit.MatchString(next) {
+			return "", false
 		}
-		count++
+		preimage = old
 	}
-	return count == 1
+	return preimage, preimage != ""
 }
 
 func validatePatchScope(git, source, patchPath, pack string, patterns, denyPatterns []string) ([]string, error) {
@@ -562,8 +562,12 @@ func validatePatchScope(git, source, patchPath, pack string, patterns, denyPatte
 			return nil, ErrScope
 		}
 		workingBlob = strings.TrimSpace(workingBlob)
-		if !hexGit.MatchString(workingBlob) || indexBlob == "" || !hasExactFullIndexLine(text, target, workingBlob) {
+		preimage, ok := fullIndexPreimage(text, target)
+		if !hexGit.MatchString(workingBlob) || indexBlob == "" || !ok {
 			return nil, ErrScope
+		}
+		if preimage != workingBlob {
+			return nil, fmt.Errorf("%w：%s 的工作树前像与补丁不一致；保留现有修改，按当前文件重新生成并审查补丁", ErrScope, target)
 		}
 		if strings.Count(text, "diff --git a/"+target+" b/"+target+"\n") != 1 ||
 			!strings.Contains(text, "--- a/"+target+"\n") || !strings.Contains(text, "+++ b/"+target+"\n") {

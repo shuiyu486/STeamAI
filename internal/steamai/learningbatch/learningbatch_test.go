@@ -330,6 +330,30 @@ func TestPatchScopeRequiresFullIndexCurrentPreimage(t *testing.T) {
 	}
 }
 
+func TestPreviewExplainsWorktreeDriftEvenWhenGitApplyCheckPasses(t *testing.T) {
+	fixture := newBatchFixture(t)
+	const rel = "packs/fixture-pack/method-a.md"
+	path := filepath.Join(fixture.source, filepath.FromSlash(rel))
+	// 单文件只有三行时，Git 把整个旧文件当作上下文；加一段与末尾 hunk 无关的前言。
+	base := append([]byte("Synthetic preface.\n\nA.\nB.\nC.\nD.\n\n"), mustRead(t, path)...)
+	writeFile(t, path, base)
+	runGit(t, fixture.git, fixture.source, "add", "--", rel)
+	writeFile(t, path, append(bytes.Clone(base), []byte("- Proposed check.\n")...))
+	patch := filepath.Join(fixture.caseRoot, ".steamai-vnext", filepath.FromSlash(fixture.request.Patch))
+	writeFile(t, patch, runGitRaw(t, fixture.git, fixture.source, "diff", "--binary", "--full-index", "--no-ext-diff", "--", rel))
+	dirty := bytes.Replace(base, []byte("Synthetic preface."), []byte("Local note, not part of this batch."), 1)
+	writeFile(t, path, dirty)
+	runGit(t, fixture.git, fixture.source, "apply", "--check", patch)
+	beforeIndex := runGit(t, fixture.git, fixture.source, "ls-files", "--stage")
+	preview, err := BuildPreview(fixture.git, fixture.source, fixture.caseRoot, fixture.request)
+	if !errors.Is(err, ErrScope) || !strings.Contains(err.Error(), rel) || !strings.Contains(err.Error(), "工作树前像") {
+		t.Fatalf("应指出具体目标和前像不匹配，而不是要求扩大权限：%v", err)
+	}
+	if preview.Identity != "" || !bytes.Equal(mustRead(t, path), dirty) || beforeIndex != runGit(t, fixture.git, fixture.source, "ls-files", "--stage") {
+		t.Fatal("拒绝旧前像不能给出确认码、改工作文件或改暂存区")
+	}
+}
+
 func TestPatchScopeRejectsAbbreviatedNewBlob(t *testing.T) {
 	fixture := newBatchFixture(t)
 	patchPath := filepath.Join(fixture.caseRoot, ".steamai-vnext", filepath.FromSlash(fixture.request.Patch))
