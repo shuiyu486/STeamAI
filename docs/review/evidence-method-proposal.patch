@@ -1,0 +1,17 @@
+diff --git a/packs/game-automation/references/game-automation/README.md b/packs/game-automation/references/game-automation/README.md
+index 99f0ff1aadb3a0699f6b24431c7b0ba243d7ef46..06f069a7166f35641c5fc60327cb070b935b8741 100644
+--- a/packs/game-automation/references/game-automation/README.md
++++ b/packs/game-automation/references/game-automation/README.md
+@@ -37,6 +37,12 @@
+ - 日志说明步骤、观测、决定与失败原因；失败截图只裁目标区域并存在 case 内。
+ - 脚本自身状态机是应用逻辑，不扩展成 STeamAI 通用工作流引擎，不新增常驻自动化服务。
+ 
++## 两份观察相同，能说明什么？
++
++比较两份已获准使用的离线观察时，把「看到了什么」和「据此推断什么」分开写。两个画面都显示同一标签，只能说明这次读数相同；不能据此认定它们来自同一份输入或经过同一条处理路径。
++
++要区分来源，可在自建样例中只改变一个已知输入，先写下两种解释各自预期哪一项会随之改变，再比对前后读数。如果两种解释给出相同预测，或不能确认样例真的读了新输入，这次比对就分不出来源，应停在「未知」。在给定记录、版本和查找范围内没看到某项，也只报告「本次未见」，不推出它不存在。不为消除未知而扩大数据读取或操作范围。
++
+ ## 写入与执行边界
+ 
+ - 不把真实游戏身份、账号凭据、未脱敏截图、绝对路径写入 pack；示例配置只用合成窗口与占位符。
