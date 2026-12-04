@@ -24,8 +24,9 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	oldRoot := newCaseRoot(t)
 	preview, identity := applyFresh(t, oldRoot)
 	for target, texts := range map[string][]string{
-		".claude/skills/steamai/SKILL.md":                                  {"当前任务内的方法调整不是正式改派", "notify_when_idle", "交接段和内部记录也受这个限制"},
-		".steamai-vnext/CLAUDE.md":                                         {"任务说明预期结果而非固定研究步骤", "项目根的 exact cwd", "解除阻塞不是项目完成", "交接段、索引和验收记录都不例外"},
+		".claude/skills/steamai/SKILL.md":                                  {"当前任务内的方法调整不是正式改派", "notify_when_idle", "交接段和内部记录也受这个限制", "当轮分别派工，不等整批收齐"},
+		".steamai-vnext/CLAUDE.md":                                         {"任务说明预期结果而非固定研究步骤", "项目根的 exact cwd", "解除阻塞不是项目完成", "交接段、索引和验收记录都不例外", "不等于全队都要等", "每项未完交付的负责人和下一步"},
+		".steamai-vnext/pack-snapshot/common/policies/agent-team.md":       {"不改正在送审的版本", "没有独立交付就不拆"},
 		".steamai-vnext/pack-snapshot/common/policies/verification.md":     {"最早能证实的差异", "接收者实际拿到的版本"},
 		".steamai-vnext/pack-snapshot/common/policies/write-boundaries.md": {"只准写列出的文件", "不另写记录"},
 		".steamai-vnext/contracts/learning-feedback.md":                    {"独立的脱敏变体", "不算真实后续 case 的 V4"},
