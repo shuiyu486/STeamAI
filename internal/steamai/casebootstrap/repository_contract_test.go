@@ -24,9 +24,9 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	oldRoot := newCaseRoot(t)
 	preview, identity := applyFresh(t, oldRoot)
 	for target, texts := range map[string][]string{
-		".claude/skills/steamai/SKILL.md":                                  {"当前任务内的方法调整不是正式改派", "notify_when_idle", "交接段和内部记录也受这个限制", "当轮分别派工，不等整批收齐", "steamai __open-member --continue --tier high|standard <member-name>"},
+		".claude/skills/steamai/SKILL.md":                                  {"当前任务内的方法调整不是正式改派", "notify_when_idle", "交接段和内部记录也受这个限制", "当轮分别派工，不等整批收齐", "steamai __open-member --continue --tier high|standard <member-name>", "在原目录新开同一成员（不带 `--continue`）"},
 		".steamai-vnext/CLAUDE.md":                                         {"任务说明预期结果而非固定研究步骤", "项目根的 exact cwd", "解除阻塞不是项目完成", "交接段、索引和验收记录都不例外", "不等于全队都要等", "每项未完交付的负责人和下一步", "旧成员文件里较宽的默认值不再适用", "__open-member --continue"},
-		".steamai-vnext/pack-snapshot/common/policies/agent-team.md":       {"不改正在送审的版本", "没有独立交付就不拆", "自己开子 agent 代做整单不算派给正式成员"},
+		".steamai-vnext/pack-snapshot/common/policies/agent-team.md":       {"不改正在送审的版本", "没有独立交付就不拆", "自己开子 agent 代做整单不算派给正式成员", "首次启动或明确换干净对话都不带它"},
 		".steamai-vnext/pack-snapshot/common/policies/verification.md":     {"最早能证实的差异", "接收者实际拿到的版本"},
 		".steamai-vnext/pack-snapshot/common/policies/write-boundaries.md": {"只准写列出的文件", "不另写记录"},
 		".steamai-vnext/contracts/learning-feedback.md":                    {"独立的脱敏变体", "不算真实后续 case 的 V4"},
@@ -53,6 +53,9 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 		otherRole := writeForTarget(t, preview, ".steamai-vnext/contracts/templates/roles/"+roles[1-i]).Data
 		if !strings.Contains(text, string(role)) || strings.Contains(text, strings.SplitN(string(otherRole), "\n", 2)[0]) {
 			t.Fatalf("member %s lost or mixed the real role contracts", member.Name)
+		}
+		if !strings.Contains(text, "接手的新会话先读本文件的原任务") {
+			t.Fatalf("Fresh 成员 %s 缺少新会话接手原任务的入口", member.Name)
 		}
 		if strings.Contains(text, "{{") || !strings.Contains(text, "HOLD_STALE_TASK") || !strings.Contains(text, "每批最多 3 个且不嵌套") {
 			t.Fatalf("member %s did not retain the real member template", member.Name)

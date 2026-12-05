@@ -87,6 +87,7 @@ func TestTakeoverAndOwnershipKeepCoreInvariants(t *testing.T) {
 	for _, required := range []string{"按此刻能交付什么定 owner", "不按预估时长", "整体覆盖更新"} {
 		assertContains(t, caseTemplate, required, "case template")
 	}
+	assertContains(t, caseTemplate, "只换该成员", "named member handoff after resume or project upgrade")
 	for _, required := range []string{"交接到新会话", "交接已保存", "只能从已保存的事实恢复", "`.steamai-vnext/CLAUDE.md`", heading, "重要可见变化整体覆盖更新"} {
 		assertContains(t, skill, required, "SKILL.md")
 	}
