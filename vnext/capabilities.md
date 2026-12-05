@@ -12,18 +12,20 @@ vNext 薄核心只假定：
 成员启动目录是 `.steamai-vnext/members/<member>/`。Windows 10/11 x64 正式路径由 Commander 在 case 根调用：
 
 ```text
-steamai __open-member [--trust-workspace] [--tier high|standard] <member-name>
+steamai __open-member [--continue] [--trust-workspace] [--tier high|standard] <member-name>
 ```
 
-原生入口验证成员目录与 `CLAUDE.md`，然后从该目录启动用户可见、可输入的普通交互式 Claude Code 会话。位于 WezTerm 时，按当前 `WEZTERM_PANE` 在同一窗口新开标签；标签承载独立正式成员，不是 subagent 或 split pane。不在 WezTerm 内但能找到它时打开新的 WezTerm 窗口；未安装时保留原生 console。已选 WezTerm 后失败就报告，不重试其它窗口或重复启动、不向已有标签发送输入。以 `--tier high|standard` 显式传档（成员默认 standard），Claude Code 实际收到该档位当前别名：`--model <所选别名>`，同时以 `--append-system-prompt` 携带本会话两档别名，供角色派发原生子 agent 时使用；以 `--name <member-name>` 给原生 session 一个可读的寻址提示，并以 `--add-dir <CASE_ROOT>` 加入 case 根访问范围；这条基础启动路径要求支持 `--name` 的 Claude Code 2.1.76 或更高版本。旧固定 case 的 skill 文本写的是 `--model opus` / `--model sonnet`：原生入口把它们当作历史的 high / standard 角色意图接受，仍解析到当前本机档位配置，绝不绕过用户的新选择。session name 不构成成员身份；发送前先在与目标会话相同的 Claude Code 配置域运行原生 `claude agents --json`，将 exact member cwd 唯一映射到实际 session name，再用 `ListAgents` 确认同名 peer 此刻可达，只有两边唯一相交才向该 name 发送。用户从窗口出现起即可观察、输入、暂停和纠偏；该入口不使用 `--bg`，不保存 PID/session ID，也不管理成员任务或生命周期。原生启动失败时才展示从成员目录执行 `claude --model <对应档位的当前别名> --name <member-name> --add-dir <CASE_ROOT>` 的手工 fallback。
+原生入口验证成员目录与 `CLAUDE.md`，然后从该目录启动用户可见、可输入的普通交互式 Claude Code 会话。位于 WezTerm 时，按当前 `WEZTERM_PANE` 在同一窗口新开标签；标签承载独立正式成员，不是 subagent 或 split pane。不在 WezTerm 内但能找到它时打开新的 WezTerm 窗口；未安装时保留原生 console。已选 WezTerm 后失败就报告，不重试其它窗口或重复启动、不向已有标签发送输入。以 `--tier high|standard` 显式传档（成员默认 standard），Claude Code 实际收到该档位当前别名：`--model <所选别名>`，同时以 `--append-system-prompt` 携带本会话两档别名，供角色派发原生子 agent 时使用；以 `--name <member-name>` 给原生 session 一个可读的寻址提示，并以 `--add-dir <CASE_ROOT>` 加入 case 根访问范围；这条基础启动路径要求支持 `--name` 的 Claude Code 2.1.76 或更高版本。旧固定 case 的 skill 文本写的是 `--model opus` / `--model sonnet`：原生入口把它们当作历史的 high / standard 角色意图接受，仍解析到当前本机档位配置，绝不绕过用户的新选择。session name 不构成成员身份；发送前先在与目标会话相同的 Claude Code 配置域运行原生 `claude agents --json`，将 exact member cwd 唯一映射到实际 session name，再用 `ListAgents` 确认同名 peer 此刻可达，只有两边唯一相交才向该 name 发送。用户从窗口出现起即可观察、输入、暂停和纠偏；该入口不使用 `--bg`，不保存 PID/session ID，也不管理成员任务或生命周期。首次启动失败时才展示从成员目录执行 `claude --model <对应档位的当前别名> --name <member-name> --add-dir <CASE_ROOT>` 的手工 fallback；这是新会话，不是恢复命令。
+
+确认旧窗口已退出、要接回最近那段成员聊天时，Commander 从 case 根为同一成员加 `--continue`。helper 在该成员的专属 cwd、原 Claude 配置域内传 `--system-prompt-snapshot off --continue`，保留 `--add-dir <CASE_ROOT>`，不发首次任务消息。由 Claude 按当前目录选历史，不从项目根取最近一条，不接受调用者传入的 session ID。若同一成员目录曾另开过会话，`--continue` 只指最近一次；需要更早或不能确认时，由用户在该成员目录用原生选择器核对，不猜 ID。开窗回执只证明已请求打开，不证明旧历史可用。
 
 `--trust-workspace` 是内部显式选项，只在用户对本次 case 初始化的批准明确涵盖成员工作区信任时由新版 canonical skill 传入：原生入口在全部成员校验通过后、打开窗口前，向当前配置域的 Claude Code 项目记录写入该 exact 成员目录的 `hasTrustDialogAccepted: true`，用户无需逐个点击信任框。该写入只发生在校验通过的 exact 成员目录上：复用与原生一致的 `.claude.json.lock` 目录锁和原子替换，其余 JSON 内容逐字节保留，已信任时零写入。原生对 git 仓库内目录的信任锚定最近 repo root，因此只有两种锚被允许——exact 成员目录与 case 根（case 建在仓库根，范围恰等于本次 case 授权）；case 位于仓库子目录（锚超出 case）或成员与 case 根之间存在嵌套仓库时，该成员启动以具体原因停止并列出可执行下一步，不降级弹框、不扩大信任、不静默重试。配置畸形、存在重复/大小写别名键或锁持续被持有时同样停止。不带该选项的调用保持原有行为，不为旧 case 静默新增信任。
 
 正式 Commander/member 启动仅在新进程环境中移除 `CLAUDECODE` 与 `CLAUDE_CODE_CHILD_SESSION`：后者可能由 Commander 的 shell 工具继承，若带入独立交互会话会令 Claude Code 关闭 transcript 保存。不得用全局修改或强设 `CLAUDE_CODE_FORCE_SESSION_PERSISTENCE` 替代这条边界，也不覆盖用户其它明确的历史保存选择。
 
-会话内打开成员窗口时，有既有 WezTerm mux 就由其 server 开标签；原 mux 定位丢失时明确报错，不退回会话进程组内开窗。没有 mux 时，由该会话自己的 STeamAI 启动器代开。此入口只在会话存续期间接受本机请求，只收项目物理标识、已声明的成员名及档位。启动器按自己绑定的项目复查成员，使用本机模型偏好与父侧配置域；请求不能指定命令、路径、环境、信任写入或新的授权。发出请求后没有收到回执，不自动再开一次。
+会话内打开成员窗口时，有既有 WezTerm mux 就由其 server 开标签；原 mux 定位丢失时明确报错，不退回会话进程组内开窗。没有 mux 时，由该会话自己的 STeamAI 启动器代开。此入口只在会话存续期间接受本机请求，只收项目物理标识、已声明的成员名、档位和是否续聊。启动器按自己绑定的项目复查成员，使用本机模型偏好与父侧配置域；请求不能指定命令、路径、环境、信任写入或新的授权。发出请求后没有收到回执，不自动再开一次。
 
-WezTerm pane 由 server 派生，不能假定继承 Commander 的临时 shell 环境。两条可见路径统一启动内部 `__member-session --config-dir <目录或-> --tier <high|standard> --high <别名> --standard <别名> <成员>`，helper 在 pane 内复用成员校验、清理上述标记，再前台执行 Claude Code；不嵌套开终端，不写信任或其它配置，不接受任意 exe/env 载荷。档位与两档别名由父启动器验证并冻结后显式传入，pane 内不从 WezTerm server 环境或磁盘重新取值。`-` 明确清除 server 的 `CLAUDE_CONFIG_DIR`、使用默认配置域；非默认域传绝对目录，仅影响 Claude 子进程。不把 token、完整环境或设置文件内容放进命令行。用户在 Claude 配置中定义的模型槽位继续生效；临时 shell 的其它变量不保证跨 WezTerm server 继承。
+WezTerm pane 由 server 派生，不能假定继承 Commander 的临时 shell 环境。两条可见路径统一启动内部 `__member-session --config-dir <目录或-> --tier <high|standard> --high <别名> --standard <别名> <成员> [--continue]`，helper 在 pane 内复用成员校验、清理上述标记，再前台执行 Claude Code；不嵌套开终端，不写信任或其它配置，不接受任意 exe/env 载荷。档位与两档别名由父启动器验证并冻结后显式传入，pane 内不从 WezTerm server 环境或磁盘重新取值。`-` 明确清除 server 的 `CLAUDE_CONFIG_DIR`、使用默认配置域；非默认域传绝对目录，仅影响 Claude 子进程。不把 token、完整环境或设置文件内容放进命令行。用户在 Claude 配置中定义的模型槽位继续生效；临时 shell 的其它变量不保证跨 WezTerm server 继承。
 
 STeamAI 用本机两档配置决定角色别名：`steamai models` 只读查看当前高档与常规档；`steamai models --high <别名> --standard <别名>` 配置本机（设置时两个参数必须同时提供，各项只接受 `opus`、`sonnet` 或 `haiku`，允许同档），写入 `%LOCALAPPDATA%\STeamAI\models.json`，只对新启动的 STeamAI 会话生效。没有该文件时默认 high=opus、standard=sonnet，可用显式命令恢复，或删除该文件回到默认；文件畸形时报错，不悄悄回退默认值。Commander 用 high 档，关键研究/审查优先 high，普通成员与短子 agent 默认 standard；成员由负责人按任务选档。别名仍由 Claude Code 按用户的 `ANTHROPIC_DEFAULT_OPUS_MODEL` / `ANTHROPIC_DEFAULT_SONNET_MODEL` 等配置解析为实际模型，CLI 选择优先于 `ANTHROPIC_MODEL`，不在 Go 中解析厂商 ID；STeamAI 不重映射这些变量、不修改全局模型配置，也不影响本机其它普通 Claude 会话或旧 case 的固定 snapshot。已有会话不被强切，用户选择、预算与服务限制优先；请求档位不等于网关实际返回模型，高/常规是选档不是计费硬上限。角色派发原生子 agent 时须在原生 Agent(model=...) 显式传已解析的别名（默认 standard 别名，复杂反驳可用 high 别名），不把 `high` / `standard` 当作 Claude 模型名，也不通过篡改子 agent 全局环境或自建 runner 强制档位；各角色派发子 agent 每批最多 3 个且不嵌套，维护/live 验收按独立预算选档。
 
@@ -61,7 +63,7 @@ Windows 10 实测：旧的允许脱离版本曾留下真实 Git Bash `tail`；�
 
 - 无跨会话消息：Commander 给出定向消息，用户在目标成员终端输入；成员目录与研究文件仍是共享面。
 - 无后台 session：始终使用可见前台会话。
-- 原会话不可恢复：从同一成员目录启动新会话，读取最新成员 `CLAUDE.md` 与共享研究产物。
+- 原会话不可恢复：说明哪些历史找不到；确认无另一写者后，才明确从同一成员目录开新会话，按最新任务和产物接续。不得把新对话当成已恢复，也不重放结果未知的操作。
 - 无 Agent Team experimental 功能：不受影响；vNext 不依赖 teammate task list。
 - 原生能力缺失时不得回退旧 Go control plane、外部 kit、PowerShell、`.cmd` 或 `.bat` runtime；Windows 原生 `steamai.exe` 只承担已声明的安装、确定性文件操作与可见会话启动边界。
 

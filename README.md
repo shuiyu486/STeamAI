@@ -10,7 +10,7 @@ Canonical repository：[`shuiyu486/STeamAI`](https://github.com/shuiyu486/STeamA
 
 ## 安装
 
-前提：本机已经安装并登录 Claude Code，且有原生 Git for Windows。成员 `--name` 基础启动要求 Claude Code 2.1.76 或更高版本，Windows 原生跨会话消息要求 2.1.248 或更高版本。当前源码的 `steamai -c` / `-r` 还需要 `claude --help` 列出 `--system-prompt-snapshot`（已在 2.1.273 验证），才能续用旧聊天而不沿用旧版角色提示。
+前提：本机已经安装并登录 Claude Code，且有原生 Git for Windows。成员 `--name` 基础启动要求 Claude Code 2.1.76 或更高版本，Windows 原生跨会话消息要求 2.1.248 或更高版本。Commander 的 `steamai -c` / `-r` 和成员续聊还需要 `claude --help` 列出 `--system-prompt-snapshot`（本机验证版本为 2.1.273），才能续用旧聊天而不沿用旧版角色提示。
 
 1. 从 GitHub Release 下载 `steamai-windows-amd64.exe`、`steamai-release.json` 与 `SHA256SUMS`，先按 `SHA256SUMS` 核验两个文件，再确认 manifest 中的 exe SHA-256 与实际 exe 一致。
 2. 将 exe 放到临时目录并运行：
@@ -69,6 +69,8 @@ steamai
 旧 Commander 会把刚讨论但还没写进文件的决定、已排除的方向、工作断点和下一步，补进 `.steamai-vnext/CLAUDE.md` 末尾的「Commander 交接」；没有验证的事情不会写成完成。新 Commander 从这里找到负责人和对应产物，不需要继承整段聊天。
 
 **如果已经直接关了**：也能运行 `steamai`，但这是从已保存的项目状态恢复，不会自动带上旧聊天。交接段缺失或过时，就核对成员任务和实际文件，不能确认的事不猜、不重做。若确实需要只在旧聊天里的决定，且原生历史还在，可用 `steamai -r` 选回那段对话，再说「交接到新会话」。
+
+**成员窗口关了，或电脑重启了**：如果只关了成员窗口，直接让仍在的 Commander 恢复该成员；如果电脑重启了，先在原项目根运行 `steamai -c` 接回 Commander。确认原成员已退出且还有未完任务后，Commander 从该成员的专属目录和原 Claude 配置域续最近的对话，不重新发送首次任务。仍在线的成员不开第二份。历史没保存或不能确认是哪一段时，会说明缺口；从任务文件重新开工不等于找回聊天，也不自动重做关机前结果不明的操作。
 
 **成员没回消息**：成品已经合格，Commander 就接着集成；原成员已空闲、还有能安全继续的工作、也没说明遇到阻碍，就由 Commander 提醒原成员，不用你先去标签查报错。同一轮通知来两遍不发两遍。如果成员随后确实做出了新进展、又停在下一段，Commander 可以再提醒，不限整个任务的次数。只回「收到」而工作没推进，就不连着催。成员仍在重试或退避时不打断它。比如工具正在送审，另一名成员仍可按已定规格编写独立的使用示例，不必等审完再开工。需要登录或授权就停在受影响的那一步；你要求全队暂停就全队停。没有可靠通知或不知道消息是否送达，就说明哪些事还不知道，不承诺后台一定能发现故障。
 

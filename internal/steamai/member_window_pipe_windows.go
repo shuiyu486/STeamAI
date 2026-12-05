@@ -24,7 +24,7 @@ import (
 // 成员窗口通道：会话运行在严格的 Job 里，工具无权在 Job 外创建窗口，所以会话内的
 // steamai __open-member 只能把“打开本项目这名成员”交给创建它的 STeamAI 启动器（Job 外）。
 // 通道是启动器为本次会话新建的一条本机命名管道：一条连接只承载一次请求和一次回执，
-// 请求里只有项目标识、成员名和档位；命令、目录、配置域都由启动器自己决定，不从请求读取。
+// 请求只选项目、成员、档位和是否续聊；命令、目录、配置域都由启动器自己决定。
 
 const (
 	memberWindowPipePrefix = `\\.\pipe\steamai-member-window-`
@@ -277,7 +277,7 @@ func memberWindowReply(err error) []byte {
 }
 
 // decodeMemberWindowRequest 读取唯一一条请求：长度有界，必须是单个对象，只接受
-// caseId/name/tier 三个字段且都不为空。多出的 configDir、命令、环境等字段在读入阶段即拒绝，
+// caseId/name/tier 三个必填字段及可选的续聊布尔值。多出的 configDir、命令、环境等字段在读入阶段即拒绝，
 // 不会走到窗口操作。
 func decodeMemberWindowRequest(conn io.Reader) (memberWindowRequest, error) {
 	var frame [2]byte

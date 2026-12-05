@@ -56,9 +56,10 @@ const (
 
 // 窗口请求只指向本项目一个已有成员；命令、目录、Claude 配置域和信任选项均不能由请求指定。
 type memberWindowRequest struct {
-	CaseID string `json:"caseId"`
-	Name   string `json:"name"`
-	Tier   string `json:"tier"`
+	CaseID   string `json:"caseId"`
+	Name     string `json:"name"`
+	Tier     string `json:"tier"`
+	Continue bool   `json:"continue,omitempty"`
 }
 
 type processSpec struct {
@@ -232,11 +233,17 @@ func (a *app) run(args []string) error {
 	case "models":
 		return a.modelsCommand(args[1:])
 	case "__open-member":
-		name, trustWorkspace, tier, err := memberLaunchOptions(args[1:])
+		opts, err := memberLaunchOptions(args[1:])
 		if err != nil {
 			return err
 		}
-		return a.openMember(name, trustWorkspace, tier)
+		if err := a.openMember(opts); err != nil {
+			return err
+		}
+		if opts.continueLast {
+			fmt.Fprintf(a.stdout, "已请求在成员 %s 的原目录续聊；开窗不代表找到了旧对话。请先核对原断点，不要重发首次任务或结果未知的操作。\n", opts.name)
+		}
+		return nil
 	case "__member-session":
 		return a.memberSession(args[1:])
 	default:
@@ -465,19 +472,30 @@ func (tiers modelTiers) claudeArgs(tier, roleHint string) []string {
 	return []string{"--model", model, "--append-system-prompt", policy + "\n" + roleHint}
 }
 
-func memberLaunchOptions(args []string) (name string, trustWorkspace bool, tier string, err error) {
-	tier = tierStandard
+type memberLaunch struct {
+	name, tier     string
+	trustWorkspace bool
+	continueLast   bool
+}
+
+func memberLaunchOptions(args []string) (memberLaunch, error) {
+	opts := memberLaunch{tier: tierStandard}
 	seenTier := false
-	invalid := func() (string, bool, string, error) {
-		return "", false, "", errors.New("内部成员启动参数无效：__open-member [--trust-workspace] [--tier high|standard] <member-name>")
+	invalid := func() (memberLaunch, error) {
+		return memberLaunch{}, errors.New("内部成员启动参数无效：__open-member [--continue] [--trust-workspace] [--tier high|standard] <member-name>")
 	}
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
-		case "--trust-workspace":
-			if trustWorkspace {
+		case "--continue":
+			if opts.continueLast {
 				return invalid()
 			}
-			trustWorkspace = true
+			opts.continueLast = true
+		case "--trust-workspace":
+			if opts.trustWorkspace {
+				return invalid()
+			}
+			opts.trustWorkspace = true
 		case "--tier", "--model":
 			if seenTier || i+1 == len(args) {
 				return invalid()
@@ -486,51 +504,52 @@ func memberLaunchOptions(args []string) (name string, trustWorkspace bool, tier 
 			i++
 			switch {
 			case flag == "--tier" && (args[i] == tierHigh || args[i] == tierStandard):
-				tier = args[i]
+				opts.tier = args[i]
 			// 旧 case 的固定 skill 用 opus/sonnet 表达高档/常规档；不让旧参数越过新偏好。
 			case flag == "--model" && args[i] == "opus":
-				tier = tierHigh
+				opts.tier = tierHigh
 			case flag == "--model" && args[i] == "sonnet":
-				tier = tierStandard
+				opts.tier = tierStandard
 			default:
 				return invalid()
 			}
 			seenTier = true
 		default:
-			if name != "" || args[i] == "" || strings.HasPrefix(args[i], "-") {
+			if opts.name != "" || args[i] == "" || strings.HasPrefix(args[i], "-") {
 				return invalid()
 			}
-			name = args[i]
+			opts.name = args[i]
 		}
 	}
-	if name == "" {
+	if opts.name == "" {
 		return invalid()
 	}
-	return name, trustWorkspace, tier, nil
+	return opts, nil
 }
 
-func (a *app) openMember(name string, trustWorkspace bool, tier string) error {
+func (a *app) openMember(opts memberLaunch) error {
 	tiers, err := a.configuredModelTiers()
 	if err != nil {
 		return err
 	}
-	caseRoot, member, err := a.memberProcess(name, tier, tiers)
+	caseRoot, member, err := a.memberProcess(opts.name)
 	if err != nil {
 		return err
 	}
-	if trustWorkspace {
+	if opts.trustWorkspace {
 		if _, err := prepareMemberWorkspaceTrust(member.Dir, caseRoot); err != nil {
 			return fmt.Errorf("自动信任成员工作区失败: %w", err)
 		}
 	}
+	req := memberWindowRequest{Name: opts.name, Tier: opts.tier, Continue: opts.continueLast}
 	if address := os.Getenv(memberWindowAddressEnv); address != "" && address != memberWindowWeztermMux {
-		id, err := a.platform.CaseIdentity(caseRoot)
+		req.CaseID, err = a.platform.CaseIdentity(caseRoot)
 		if err != nil {
 			return err
 		}
-		return requestMemberWindow(address, memberWindowRequest{CaseID: id, Name: name, Tier: tier})
+		return requestMemberWindow(address, req)
 	}
-	return a.launchValidatedMember(caseRoot, member, name, tier, tiers, os.Getenv("CLAUDE_CONFIG_DIR"))
+	return a.launchValidatedMember(caseRoot, member, req, tiers, os.Getenv("CLAUDE_CONFIG_DIR"))
 }
 
 // 非 mux 成员窗口由自己的 STeamAI 启动器创建：只接受此项目该成员，不接受任意命令或动作授权。
@@ -546,15 +565,15 @@ func (a *app) memberWindowOpener(root, id, configDir string) func(memberWindowRe
 		if err != nil {
 			return err
 		}
-		member, err := a.memberProcessAt(root, r.Name, r.Tier, tiers)
+		member, err := a.memberProcessAt(root, r.Name)
 		if err != nil {
 			return err
 		}
-		return a.launchValidatedMember(root, member, r.Name, r.Tier, tiers, configDir)
+		return a.launchValidatedMember(root, member, r, tiers, configDir)
 	}
 }
 
-func (a *app) launchValidatedMember(caseRoot string, member processSpec, name, tier string, tiers modelTiers, configDir string) error {
+func (a *app) launchValidatedMember(caseRoot string, member processSpec, req memberWindowRequest, tiers modelTiers, configDir string) error {
 	exe, err := a.executable()
 	if err != nil {
 		return err
@@ -574,9 +593,13 @@ func (a *app) launchValidatedMember(caseRoot string, member processSpec, name, t
 			return fmt.Errorf("解析 Claude Code 配置目录: %w", err)
 		}
 	}
+	args := []string{"__member-session", "--config-dir", configDir, "--tier", req.Tier, "--high", tiers.High, "--standard", tiers.Standard, req.Name}
+	if req.Continue {
+		args = append(args, "--continue")
+	}
 	return a.platform.OpenVisible(processSpec{
 		Path: exe,
-		Args: []string{"__member-session", "--config-dir", configDir, "--tier", tier, "--high", tiers.High, "--standard", tiers.Standard, name},
+		Args: args,
 		Dir:  caseRoot,
 		Env:  member.Env,
 	})
@@ -585,16 +608,25 @@ func (a *app) launchValidatedMember(caseRoot string, member processSpec, name, t
 // WezTerm tab 从 server 继承环境；在 pane 内重新清洗，避免正式会话被判为嵌套。
 // 此内部入口只启动已校验的成员，不接受任意命令或环境变量载荷。
 func (a *app) memberSession(args []string) error {
-	if len(args) != 9 || args[0] != "--config-dir" || (args[1] != "-" && !filepath.IsAbs(args[1])) ||
+	continueLast := len(args) == 10 && args[9] == "--continue"
+	if (len(args) != 9 && !continueLast) || args[0] != "--config-dir" || (args[1] != "-" && !filepath.IsAbs(args[1])) ||
 		args[2] != "--tier" || (args[3] != tierHigh && args[3] != tierStandard) ||
 		args[4] != "--high" || !validModelAlias(args[5]) || args[6] != "--standard" || !validModelAlias(args[7]) {
 		return errors.New("内部成员会话参数无效")
 	}
 	// 以父进程启动时的偏好为准，不从 WezTerm server 的环境或磁盘再次取值。
-	caseRoot, spec, err := a.memberProcess(args[8], args[3], modelTiers{High: args[5], Standard: args[7]})
+	caseRoot, spec, err := a.memberProcess(args[8])
 	if err != nil {
 		return err
 	}
+	tiers := modelTiers{High: args[5], Standard: args[7]}
+	spec.Args = append(tiers.claudeArgs(args[3], memberRoleHint), "--name", args[8])
+	if continueLast {
+		spec.Args = append(spec.Args, "--system-prompt-snapshot", "off", "--continue")
+	} else {
+		spec.Args = append(spec.Args, memberInitialPrompt)
+	}
+	spec.Args = append(spec.Args, "--add-dir", caseRoot)
 	spec.Env = withoutEnvironment(spec.Env, "CLAUDE_CONFIG_DIR")
 	if args[1] != "-" {
 		spec.Env = append(spec.Env, "CLAUDE_CONFIG_DIR="+filepath.Clean(args[1]))
@@ -607,7 +639,7 @@ func (a *app) memberSession(args []string) error {
 	return a.platform.RunAttached(spec, a.stdin, a.stdout, a.stderr)
 }
 
-func (a *app) memberProcess(name, tier string, tiers modelTiers) (string, processSpec, error) {
+func (a *app) memberProcess(name string) (string, processSpec, error) {
 	root, err := a.cwd()
 	if err != nil {
 		return "", processSpec{}, err
@@ -616,11 +648,11 @@ func (a *app) memberProcess(name, tier string, tiers modelTiers) (string, proces
 	if err != nil {
 		return "", processSpec{}, err
 	}
-	spec, err := a.memberProcessAt(root, name, tier, tiers)
+	spec, err := a.memberProcessAt(root, name)
 	return root, spec, err
 }
 
-func (a *app) memberProcessAt(caseRoot, name, tier string, tiers modelTiers) (processSpec, error) {
+func (a *app) memberProcessAt(caseRoot, name string) (processSpec, error) {
 	fail := func(err error) (processSpec, error) { return processSpec{}, err }
 	if !memberNamePattern.MatchString(name) {
 		return fail(errors.New("成员名称无效"))
@@ -651,7 +683,6 @@ func (a *app) memberProcessAt(caseRoot, name, tier string, tiers modelTiers) (pr
 	}
 	return processSpec{
 		Path: claude,
-		Args: append(tiers.claudeArgs(tier, memberRoleHint), "--name", name, memberInitialPrompt, "--add-dir", caseRoot),
 		Dir:  memberRoot,
 		Env:  withoutEnvironment(os.Environ(), "CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", memberWindowAddressEnv),
 	}, nil

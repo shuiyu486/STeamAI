@@ -82,12 +82,14 @@ func TestMemberWindowPipeDeliversOneRequestPerConnection(t *testing.T) {
 	if !memberWindowAddressPattern.MatchString(address) || !strings.HasPrefix(address, memberWindowPipePrefix) {
 		t.Fatalf("入口地址 %q 不是本机固定前缀下的随机管道名", address)
 	}
-	for i := 0; i < 2; i++ {
-		if err := requestMemberWindow(address, memberWindowFixture); err != nil {
-			t.Fatalf("第 %d 次请求: %v", i+1, err)
+	for _, resume := range []bool{false, true} {
+		want := memberWindowFixture
+		want.Continue = resume
+		if err := requestMemberWindow(address, want); err != nil {
+			t.Fatal(err)
 		}
-		if got := <-received; got != memberWindowFixture {
-			t.Fatalf("启动器收到 %+v，应为 %+v", got, memberWindowFixture)
+		if got := <-received; got != want {
+			t.Fatalf("启动器收到 %+v，应为 %+v", got, want)
 		}
 	}
 }
@@ -127,6 +129,8 @@ func TestMemberWindowPipeRejectsRequestsOutsideTheContract(t *testing.T) {
 	const head = `{"caseId":"c","name":"n","tier":"standard"`
 	for _, c := range []struct{ label, body, contains string }{
 		{"configDir", head + `,"configDir":"C:\\other"}`, "configDir"},
+		{"外部会话", head + `,"sessionId":"other"}`, "unknown field"},
+		{"续聊选项不是布尔值", head + `,"continue":"other"}`, "bool"},
 		{"命令", head + `,"exe":"placeholder.exe","args":["--flag"]}`, "unknown field"},
 		{"环境", head + `,"env":["X=1"]}`, "unknown field"},
 		{"不是对象", `["static-analysis"]`, ""},

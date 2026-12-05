@@ -51,7 +51,7 @@ Commander 默认使用本机 high 档；正式成员按实际任务在 high / st
 - `observed-now`：来自本次原生 session 查询或用户当前观察，只对当前回答成立，不写回 case。
 - `unknown`：没有可靠 durable fact 或当前 observation；不得推断 `offline`、`delivered`、`stuck` 或 `completed`。
 
-roster `active` 与 session `unknown` 可以同时成立。native session 被观察到也不改变 roster lifecycle；不得创建 `status.md`、last-seen、session registry 或其它聚合状态。
+roster `active` 与 session `unknown` 可以同时成立。未回信不等于已退出，不另开第二个写者。确认关窗或重启后，按项目 skill 的 `__open-member --continue` 接回该成员自己的原生对话；打不开旧历史就说明缺口，不把新会话报作已恢复。native session 被观察到也不改变 roster lifecycle；不得创建 `status.md`、last-seen、session registry 或其它聚合状态。
 
 ## 协作章程
 

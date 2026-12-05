@@ -75,9 +75,9 @@ Commander、执行成员和 Reviewer 都可在自己的任务范围内，把批�
 
 - capability/context/file-access probe 是维护者在 canonical source clone 中按 `vnext/acceptance.md` 执行的验收，不是 project-local 日常依赖。probe 不能替代真实独立 session 验收，也不得冒充用户直接纠偏。
 - 若当前 Claude Code 提供 `ListAgents` 与 `SendMessage`，用它们发现和联系独立成员会话；原生 launcher 已用 member 名设置 session 的可读寻址提示，但 session name 不是身份。发送前先在与目标会话相同的 Claude Code 配置域运行 `claude agents --json`，将 exact member cwd 唯一映射到实际 name，再要求该 name 在 `ListAgents` 中恰好可达；inventory 单独不能证明可达，`ListAgents` 单独不能证明成员目录身份。只有两边唯一相交、发送结果明确 `success:true` 且接收方出现 incoming record 才算送达；不要持久化 inventory、假定目标一定可达或消息 exactly-once。Windows live gate 使用明确支持原生跨会话消息的 Claude Code 2.1.248 或更高版本。
-- 若成员会话尚未启动，按任务选档，调用原生 `steamai __open-member --tier high|standard <member-name>` 打开可见成员会话（实际传一个档位，默认 standard；只有批准涵盖该 exact 目录的信任时才加 `--trust-workspace`）。优先复用当前 WezTerm 窗口的新标签页；启动失败如实报告，不自动重试，也不把重复启动视为幂等。
+- **首次启动或明确交接到新会话**：从 case 根用 `steamai __open-member --tier high|standard <member-name>`，实际传一个档位，默认 standard。这会新开对话并发送开工提示；只有批准涵盖该 exact 目录的信任时才加 `--trust-workspace`。
 - 若跨会话消息不可用且任务尚未发出，可让用户在相应成员终端直接输入。已发但待批准、拒收或没有收件箱时，如实说明投递状态，不自动补发、不替对方改权限。成员回信遇到 Commander 换班，按项目协作章程核对新地址。
-- 已有成员优先复用原会话。仅在确认已退出时（例如用户在成员窗口看到退出），才优先恢复同一 session；确认不可恢复且没有另一写者时，才从原成员目录接续。清单没列出或暂未回信不等于已退出。
+- **关窗或重启不是交接**：原成员仍在就联系原会话；清单没列出或暂未回信不等于已退出。确认原会话已退出、还有未完任务时，从原配置域的 case 根调用 `steamai __open-member --continue --tier high|standard <member-name>`，不要用首次启动命令代替。`--continue` 只接该目录最近一次；若同目录另开过对话、要接更早一段或不确定哪段才对，由用户在原成员目录用原生历史选择器核对，不猜 ID。若窗口中不能直接确认旧对话，可向已核对地址的成员只问旧对话断点（不派工）；仅从任务文件复述不能证明续聊。无旧历史或未能确认就如实说明，不把开窗算作已恢复，不自动重试或重放结果未知的操作。确认原历史不可恢复且没有另一写者，才可明确改从成员任务和实际产物开新会话接续。
 - tactical subagent 只处理所属成员的窄任务，结果由该成员检查；它不成为团队成员，也不能自行招募。
 
 ### 等成员回报或用户要求「检查成员进度」

@@ -345,7 +345,7 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 	// 父启动器只开当前项目已验证的成员；请求不能自带目录、命令或工作区信任。
 	id, _ := p.CaseIdentity(caseRoot)
 	open := p.attached[0].OpenMemberWindow // 该成员来自默认配置域，不得借用当前 server 的配置域。
-	req := memberWindowRequest{CaseID: id, Name: "static-analysis", Tier: tierStandard}
+	req := memberWindowRequest{CaseID: id, Name: "static-analysis", Tier: tierStandard, Continue: true}
 	n := len(p.visible)
 	for _, change := range []func(*memberWindowRequest){
 		func(r *memberWindowRequest) { r.CaseID = "other" },
@@ -371,7 +371,7 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 			t.Fatalf("父启动器未创建成员窗口: %v", err)
 		}
 		got := p.visible[n+i]
-		if got.Dir != caseRoot || !reflect.DeepEqual(got.Args, []string{"__member-session", "--config-dir", config, "--tier", "standard", "--high", "opus", "--standard", "sonnet", "static-analysis"}) {
+		if got.Dir != caseRoot || !reflect.DeepEqual(got.Args, []string{"__member-session", "--config-dir", config, "--tier", "standard", "--high", "opus", "--standard", "sonnet", "static-analysis", "--continue"}) {
 			t.Fatalf("成员窗口未使用父端绑定的项目、配置域和本机档位: %v", got.Args)
 		}
 		assertIndependentSessionEnvironment(t, got.Env)
@@ -379,6 +379,43 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 	if err := a.run([]string{"__open-member", "static-analysis"}); err == nil || len(p.visible) != n+2 {
 		t.Fatal("失效的父会话入口不能回退到本地重复创建窗口")
 	}
+}
+
+func TestReopenMemberContinuesWithoutSendingInitialTask(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	t.Setenv("ANTHROPIC_MODEL", "configured-model")
+	t.Setenv("CLAUDE_CODE_CHILD_SESSION", "1")
+	configDir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
+	t.Setenv(memberWindowAddressEnv, "")
+	root, _ := prepareTrustedMemberCase(t, "worker")
+	p := &fakePlatform{supported: true}
+	a := testApp(t, p, root, makeFakeExecutable(t, "claude.exe"))
+	var receipt bytes.Buffer
+	a.stdout = &receipt
+	if err := a.run([]string{"__open-member", "--continue", "--tier", "high", "worker"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(receipt.String(), "开窗不代表找到了旧对话") {
+		t.Fatalf("窗口请求成功不能报作历史已恢复：%s", &receipt)
+	}
+	if len(p.visible) != 1 {
+		t.Fatalf("恢复成员应只打开一个窗口：%v", p.visible)
+	}
+	// pane 可能继承了其它配置域；恢复仍必须落到原成员和原来的历史域。
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	if err := a.run(p.visible[0].Args); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.attached) != 1 {
+		t.Fatalf("恢复成员应只启动一次 Claude：%v", p.attached)
+	}
+	spec := p.attached[0]
+	assertRoleLaunch(t, spec.Args, "opus", "opus", "sonnet", []string{"--name", "worker", "--system-prompt-snapshot", "off", "--continue", "--add-dir", root})
+	if spec.Dir != filepath.Join(root, ".steamai-vnext", "members", "worker") || !strings.Contains(strings.Join(spec.Env, "\n"), "CLAUDE_CONFIG_DIR="+configDir) {
+		t.Fatal("续聊没有绑定原成员目录和原配置域")
+	}
+	assertIndependentSessionEnvironment(t, spec.Env)
 }
 
 func TestInvalidModelSettingsStopBeforeMemberTrustOrLaunch(t *testing.T) {
@@ -424,9 +461,9 @@ func TestMemberLaunchOptions(t *testing.T) {
 		{[]string{"--model", "opus", "worker"}, false, "high"},
 		{[]string{"--trust-workspace", "--model", "sonnet", "worker"}, true, "standard"},
 	} {
-		name, trust, tier, err := memberLaunchOptions(test.args)
-		if err != nil || name != "worker" || trust != test.trust || tier != test.tier {
-			t.Fatalf("%v: name=%q trust=%v tier=%q err=%v", test.args, name, trust, tier, err)
+		opts, err := memberLaunchOptions(test.args)
+		if err != nil || opts != (memberLaunch{name: "worker", trustWorkspace: test.trust, tier: test.tier}) {
+			t.Fatalf("%v: opts=%+v err=%v", test.args, opts, err)
 		}
 	}
 	for _, args := range [][]string{
@@ -434,10 +471,10 @@ func TestMemberLaunchOptions(t *testing.T) {
 		{"--model", "sonnet", "--tier", "standard", "worker"}, {"", "worker"},
 		{"--model"}, {"--model", "opus"}, {"--model", "unknown", "worker"},
 		{"--model", "opus", "--model", "sonnet", "worker"},
-		{"--trust-workspace", "--trust-workspace", "worker"},
+		{"--trust-workspace", "--trust-workspace", "worker"}, {"worker", "--continue", "--continue"},
 		{"--unknown", "worker"}, {"worker", "second"}, {"--model", "--trust-workspace", "worker"},
 	} {
-		if _, _, _, err := memberLaunchOptions(args); err == nil {
+		if _, err := memberLaunchOptions(args); err == nil {
 			t.Fatalf("invalid member options accepted: %v", args)
 		}
 	}

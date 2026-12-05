@@ -143,7 +143,7 @@ func TestNativeCapabilityContractKeepsVisibleSessionDefault(t *testing.T) {
 		"普通、可见的 Claude Code 会话",
 		"positional `/steamai` 必须位于 variadic `--add-dir` 之前",
 		"--name <member-name>",
-		"steamai __open-member [--trust-workspace] [--tier high|standard] <member-name>",
+		"steamai __open-member [--continue] [--trust-workspace] [--tier high|standard] <member-name>",
 		"claude --model <对应档位的当前别名> --name <member-name> --add-dir <CASE_ROOT>",
 		"__member-session --config-dir <目录或-> --tier <high|standard> --high <别名> --standard <别名> <成员>",
 		"--append-system-prompt",
