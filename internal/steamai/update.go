@@ -241,12 +241,8 @@ func captureCanonicalUpdateState(git, source string) (canonicalUpdateState, erro
 	if strings.TrimSpace(others) != "" {
 		return canonicalUpdateState{}, errors.New("canonical checkout 有 ignored 或未跟踪内容；update 不会删除这些本机文件")
 	}
-	modules, err := gitUpdateOutput(git, source, "submodule", "status", "--recursive")
-	if err != nil {
+	if err := rejectSourceSubmodules(git, source); err != nil {
 		return canonicalUpdateState{}, err
-	}
-	if strings.TrimSpace(modules) != "" {
-		return canonicalUpdateState{}, errors.New("canonical checkout 含 Git submodule；v1 update 不会替换其本机状态")
 	}
 	refs, err := localReferenceSnapshot(git, source)
 	if err != nil {
@@ -258,6 +254,32 @@ func captureCanonicalUpdateState(git, source string) (canonicalUpdateState, erro
 func requireCleanCanonicalSource(git, source string) error {
 	_, err := captureCanonicalUpdateState(git, source)
 	return err
+}
+
+// git submodule status 是 shell 脚本，Windows NUL stdin 下曾 stderr fatal 却仍退出 0。
+// 改用 builtin ls-files 读干净 index：任何深度、含未初始化的 submodule 都必有顶层
+// 160000 gitlink；-z 的每条 entry 以 NUL 结尾，CombinedOutput 混入的尾部诊断无法冒充。
+func rejectSourceSubmodules(git, source string) error {
+	data, err := gitUpdateOutput(git, source, "ls-files", "--stage", "-z")
+	if err != nil {
+		return err
+	}
+	if data != "" && !strings.HasSuffix(data, "\x00") {
+		return errors.New("canonical checkout 的 Git index 输出异常")
+	}
+	for entry := range strings.SplitSeq(data, "\x00") {
+		if entry == "" {
+			continue
+		}
+		switch mode, _, _ := strings.Cut(entry, " "); mode {
+		case "100644", "100755", "120000":
+		case "160000":
+			return errors.New("canonical checkout 含 Git submodule；v1 update 不会替换其本机状态")
+		default:
+			return fmt.Errorf("canonical checkout 的 Git index entry 无效: %q", entry)
+		}
+	}
+	return nil
 }
 
 func localReferenceSnapshot(git, source string) (string, error) {

@@ -245,6 +245,73 @@ func TestCaptureCanonicalUpdateStateRejectsIgnoredFiles(t *testing.T) {
 	}
 }
 
+func TestCaptureCanonicalUpdateStateRejectsSubmodules(t *testing.T) {
+	git := testGit(t)
+	outer := makeCanonicalSource(t)
+	root := filepath.Dir(outer)
+	run := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command(git, args...)
+		cmd.Dir = dir
+		out, runErr := cmd.CombinedOutput()
+		if runErr != nil {
+			t.Fatalf("git %v: %v: %s", args, runErr, strings.TrimSpace(string(out)))
+		}
+		return strings.TrimSpace(string(out))
+	}
+	inner := filepath.Join(root, "inner")
+	if err := os.MkdirAll(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run(inner, "init", "--quiet")
+	run(inner, "config", "user.name", "fixture")
+	run(inner, "config", "user.email", "fixture@example.invalid")
+	if err := os.WriteFile(filepath.Join(inner, "inner.txt"), []byte("inner\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(inner, "add", "inner.txt")
+	run(inner, "commit", "--quiet", "-m", "inner")
+	run(outer, "clone", "--quiet", inner, "sub")
+	if err := os.WriteFile(filepath.Join(outer, ".gitmodules"), []byte(fmt.Sprintf("[submodule \"sub\"]\n\tpath = sub\n\turl = %s\n", filepath.ToSlash(inner))), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(outer, "add", ".gitmodules")
+	run(outer, "update-index", "--add", "--cacheinfo", "160000,"+run(inner, "rev-parse", "HEAD")+",sub")
+	run(outer, "commit", "--quiet", "-m", "submodule")
+	if _, err := captureCanonicalUpdateState(git, outer); err == nil || !strings.Contains(err.Error(), "submodule") {
+		t.Fatalf("initialized submodule accepted: %v", err)
+	}
+
+	clone := filepath.Join(root, "uninitialized")
+	run(root, "clone", "--quiet", outer, clone)
+	if _, err := captureCanonicalUpdateState(git, clone); err == nil || !strings.Contains(err.Error(), "submodule") {
+		t.Fatalf("uninitialized submodule accepted: %v", err)
+	}
+}
+
+func TestCaptureCanonicalUpdateStateAcceptsSubmoduleLookingPathNames(t *testing.T) {
+	git := testGit(t)
+	source := makeCanonicalSource(t)
+	for _, name := range []string{"160000", "160000 sub", "sub 160000 0", "文件160000模組.txt"} {
+		if err := os.WriteFile(filepath.Join(source, name), []byte("fixture\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{
+		{"add", "--", "160000", "160000 sub", "sub 160000 0", "文件160000模組.txt"},
+		{"commit", "--quiet", "-m", "submodule-looking path names"},
+	} {
+		cmd := exec.Command(git, args...)
+		cmd.Dir = source
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, strings.TrimSpace(string(output)))
+		}
+	}
+	if _, err := captureCanonicalUpdateState(git, source); err != nil {
+		t.Fatalf("clean checkout with submodule-looking path names rejected: %v", err)
+	}
+}
+
 func TestSourceAncestorRejectsUnpublishedOtherBranch(t *testing.T) {
 	git, err := exec.LookPath("git")
 	if err != nil {
