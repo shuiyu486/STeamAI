@@ -46,6 +46,19 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	if !found || !strings.Contains(opening, "先派给正式成员") || !strings.Contains(opening, "每批最多 3 个且不嵌套") {
 		t.Fatal("Fresh skill 开头缺少正式派工与短任务边界")
 	}
+	// 用户自定义的 Commander 段在升级时保留；续聊也不一定重载 skill。
+	// 在 Fresh 实际分发的共享章程和等待入口分别检查，不能靠在 README 放同一句话通过。
+	for _, route := range []struct{ path, heading, want string }{
+		{".steamai-vnext/CLAUDE.md", "## 协作章程", "在等 Commander 开工"},
+		{".claude/skills/steamai/SKILL.md", "### 等成员回报", "不只看刚回信的人"},
+	} {
+		data := string(writeForTarget(t, preview, route.path).Data)
+		_, section, found := strings.Cut(data, "\n"+route.heading)
+		section, _, _ = strings.Cut(section, "\n## ")
+		if !found || !strings.Contains(section, route.want) {
+			t.Errorf("%s 的 %s 缺少派工核对：%s", route.path, route.heading, route.want)
+		}
+	}
 	roles := []string{"analysis-member.md", "reviewer.md"}
 	for i, member := range facts.Members {
 		text := string(writeForTarget(t, preview, ".steamai-vnext/members/"+member.Name+"/CLAUDE.md").Data)
@@ -54,8 +67,10 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 		if !strings.Contains(text, string(role)) || strings.Contains(text, strings.SplitN(string(otherRole), "\n", 2)[0]) {
 			t.Fatalf("member %s lost or mixed the real role contracts", member.Name)
 		}
-		if !strings.Contains(text, "接手的新会话先读本文件的原任务") {
-			t.Fatalf("Fresh 成员 %s 缺少新会话接手原任务的入口", member.Name)
+		for _, required := range []string{"接手的新会话先读本文件的原任务", "在回信中说明等谁做什么"} {
+			if !strings.Contains(text, required) {
+				t.Fatalf("Fresh 成员 %s 缺少任务接续指引：%s", member.Name, required)
+			}
 		}
 		if strings.Contains(text, "{{") || !strings.Contains(text, "HOLD_STALE_TASK") || !strings.Contains(text, "每批最多 3 个且不嵌套") {
 			t.Fatalf("member %s did not retain the real member template", member.Name)

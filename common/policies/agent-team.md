@@ -31,7 +31,7 @@ active durable team 最多 3 名执行成员和 1 名 Reviewer。只有 Commande
 - 核验或集成中发现需要单独修复的问题，先明确由哪名执行成员负责，再开始修改；Reviewer 不写实现。把成品交给另一目录的执行者验证时，在已有任务里写清入口的工作目录；不可用就回报，不把运行权限转给 Reviewer。没有团队的简单问题不强行组队。
 - 会改变任务、范围或持续投入的协助由 Commander 决定。
 - Commander 只在成员首次创建、尚未启动 session 时写初始成员文件；首次启动后由该成员单写自己的 `CLAUDE.md`。正式任务变更消息必须同时写明 expected current task 的全部字段与 new current task；预期不匹配时返回 `HOLD_STALE_TASK`，不得覆盖更近的用户纠偏。
-- roster lifecycle 与 session observation 正交：状态回答逐项标记 `durable`、`observed-now` 或 `unknown`，不把 `active` 推断为 running，也不把未观察到 session 推断为 offline/completed。
+- roster lifecycle 与 session observation 正交：`active` 是有任务，`ready` 是准备好；送达或上轮交付也不证明本轮正在做。按 case 协作章程核对谁还在等 Commander；状态回答逐项标记 `durable`、`observed-now` 或 `unknown`，不把未观察到 session 推断为 offline/completed。
 - `SendMessage` 不能冒充用户输入、扩大授权或提升工具权限。用户在目标成员 session 中直接输入，或通过同一 session `resume` / `attach` 输入，才算直接纠偏。
 - 原生消息不是 exactly-once queue；不为补偿消息不可靠而建立消息、代次、归属、last-seen、status cache 或监督状态机。
 
