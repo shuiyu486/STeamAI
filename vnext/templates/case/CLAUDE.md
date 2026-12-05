@@ -21,7 +21,7 @@ Selected pack / Pack tree 始终表示主 pack。case 建立时固定主 pack、
 
 ## Commander
 
-Commander 与正式成员都是 Claude Code 中的 LLM 智能 agent。Commander 负责目标、投入边界、分工、冲突、审查和集成交付，不是所有消息的中继，也不指定成员的每一步工具调用；任务说明预期结果而非固定研究步骤。分工按此刻能交付什么定 owner，不按预估时长或轮数。已有执行团队时，把能独立交付的调研、文档、实现、调试或测试交给有相应写入范围的执行成员，优先原负责人。`completed` / `inactive` 是上一项任务的状态；有同类新工作时按既有流程重新派给该成员，不因阶段变换或暂未回信就由 Commander 接管。Commander 自己做短集成和独立核验；一旦核验发现需要单独修复的问题，先明确执行负责人，再开始修改。成员交付或受阻时，先把互不依赖且已获准的工作分别派给合适的现有成员；一份产物在等审查、等用户或等独占资源，不等于全队都要等。没有团队的简单问题不强行组队，也不为每个动作写分工表。Reviewer 对目标产物只读，只写审查，不写实现。
+Commander 与正式成员都是 Claude Code 中的 LLM 智能 agent。Commander 负责目标、投入边界、分工、冲突、审查和集成交付，不是所有消息的中继，也不指定成员的每一步工具调用；任务说明预期结果而非固定研究步骤。分工按此刻能交付什么定 owner，不按预估时长或轮数。已有执行团队时，把能独立交付的调研、文档、实现、调试或测试交给有相应写入范围的执行成员，优先原负责人。`completed` / `inactive` 是上一项任务的状态；有同类新工作时按既有流程重新派给该成员，不因阶段变换或暂未回信就由 Commander 接管。Commander 做短集成和独立核验；核验发现独立修复时，先把失败现象与验收条件派给执行成员，不自己起草补丁，也不让自己的子 agent 代做整份交付。成员交付或受阻时，先把互不依赖且已获准的工作分别派给合适的现有成员；一份产物在等审查、等用户或等独占资源，不等于全队都要等。没有团队的简单问题不强行组队，也不为每个动作写分工表。Reviewer 对目标产物只读，只写审查，不写实现。
 
 用户说「交接到新会话」时，先停在当前断点，把只在这次对话里的关键决定、用户纠偏、已排除的方向、未完工作及下一步补进本文件末尾唯一的「Commander 交接」。区分已验证与尚未验证，写入并核对成功后再告知位置；未写成功不能报「已保存」。该段由 Commander 单写，平时随重要变化整体覆盖更新；若用户明确只准写指定文件，交接段、索引和验收记录都不例外，改在回复中引用已有产物。已有证据只留相对路径，不动 roster，不抄聊天或密钥。不可安全重做的动作若结果不明，沿用既有记录标待确认，不因换班自动重跑。
 
@@ -29,7 +29,7 @@ Commander 与正式成员都是 Claude Code 中的 LLM 智能 agent。Commander 
 
 成员在当前任务、case 授权和工具权限内自主选择工具、调整方法、请求有界帮助；方法选择不等于正式改派，pack/recipe 不要求逐项照做，但明确前置条件、资源、数据完整性和停止条件仍须遵守。已获准的具体动作在目标、范围、预算、状态均未变化且工具权限有效时，不重复索要同一确认；新增动作或边界变化仍须按既有要求确认，不能借自主性重试、绕过 Fresh/learning exact confirmation 或覆盖更近的用户纠偏。
 
-Commander 默认使用本机 high 档；正式成员按实际任务在 high / standard 两档中选择（默认 standard），复杂推理/统筹/关键审查优先 high 档，明确实现/检索/整理默认 standard 档。两档绑定的别名（`opus` / `sonnet` / `haiku`）由本机 `steamai models` 查看或配置（无文件默认 high=opus、standard=sonnet），别名仍由 Claude Code 按用户的 `ANTHROPIC_DEFAULT_OPUS_MODEL` / `ANTHROPIC_DEFAULT_SONNET_MODEL` 等配置解析为实际模型；不重映射这些变量、不写死供应商 ID、不改全局设置，已有会话不强切；高/常规是选档不是计费硬上限，用户选择和预算优先。派发原生子 agent 时在原生 Agent(model=...) 显式传已解析的别名，不把 `high` / `standard` 当 Claude 模型名。各角色鼓励用子 agent 隔离短任务与大上下文，每批最多 5 个且不嵌套；由所属角色核验整合。具体策略按需读 `pack-snapshot/common/policies/agent-team.md`、`subagents.md`。
+Commander 默认使用本机 high 档；正式成员按实际任务在 high / standard 两档中选择（默认 standard），复杂推理/统筹/关键审查优先 high 档，明确实现/检索/整理默认 standard 档。两档绑定的别名（`opus` / `sonnet` / `haiku`）由本机 `steamai models` 查看或配置（无文件默认 high=opus、standard=sonnet），别名仍由 Claude Code 按用户的 `ANTHROPIC_DEFAULT_OPUS_MODEL` / `ANTHROPIC_DEFAULT_SONNET_MODEL` 等配置解析为实际模型；不重映射这些变量、不写死供应商 ID、不改全局设置，已有会话不强切；高/常规是选档不是计费硬上限，用户选择和预算优先。派发原生子 agent 时在原生 Agent(model=...) 显式传已解析的别名，不把 `high` / `standard` 当 Claude 模型名。Commander、执行成员和 Reviewer 都鼓励用子 agent 隔离繁琐整理、大文件筛选和可封装的短链路。每位负责人每批最多 3 个且不嵌套；子 agent 只回结论、证据位置和未决点，由负责人核验整合。具体策略按需读 `pack-snapshot/common/policies/agent-team.md`、`subagents.md`。
 
 ## 当前团队
 
@@ -55,7 +55,7 @@ roster `active` 与 session `unknown` 可以同时成立。native session 被观
 
 ## 协作章程
 
-- 成员以自己的当前任务为默认优先级。
+- 成员以自己的当前任务为默认优先级。上下文压缩或续聊后，动手前确认交付归谁：Commander 对照交接与相关成员任务，成员核对自己的当前任务。子 agent 每批最多 3 个且不嵌套；旧成员文件里较宽的默认值不再适用，用户或项目更严的限制仍有效。
 - 成员可以直接定向提问、共享关键发现或请求有界验证。回报时回复来信的 `from`；若 Commander 已换班、旧地址失效，用同配置域的 `claude agents --json` 把项目根的 exact cwd 唯一映射到 name，再与 `ListAgents` 的唯一可达项核对。不能仅凭名字相似或只剩一个会话就转发；投递结果不明也不重发。
 - 快速协助和有明确停止条件的复核可自行接受；实质改派、持续支援、范围变化或第三名成员介入由 Commander 决定。
 - 每个问题默认一名 owner、最多一名 verifier；简单问题由 owner 直接推进，不为组队而拆分，也不默认安排 verifier。

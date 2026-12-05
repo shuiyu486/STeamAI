@@ -25,8 +25,8 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	preview, identity := applyFresh(t, oldRoot)
 	for target, texts := range map[string][]string{
 		".claude/skills/steamai/SKILL.md":                                  {"当前任务内的方法调整不是正式改派", "notify_when_idle", "交接段和内部记录也受这个限制", "当轮分别派工，不等整批收齐"},
-		".steamai-vnext/CLAUDE.md":                                         {"任务说明预期结果而非固定研究步骤", "项目根的 exact cwd", "解除阻塞不是项目完成", "交接段、索引和验收记录都不例外", "不等于全队都要等", "每项未完交付的负责人和下一步"},
-		".steamai-vnext/pack-snapshot/common/policies/agent-team.md":       {"不改正在送审的版本", "没有独立交付就不拆"},
+		".steamai-vnext/CLAUDE.md":                                         {"任务说明预期结果而非固定研究步骤", "项目根的 exact cwd", "解除阻塞不是项目完成", "交接段、索引和验收记录都不例外", "不等于全队都要等", "每项未完交付的负责人和下一步", "旧成员文件里较宽的默认值不再适用"},
+		".steamai-vnext/pack-snapshot/common/policies/agent-team.md":       {"不改正在送审的版本", "没有独立交付就不拆", "自己开子 agent 代做整单不算派给正式成员"},
 		".steamai-vnext/pack-snapshot/common/policies/verification.md":     {"最早能证实的差异", "接收者实际拿到的版本"},
 		".steamai-vnext/pack-snapshot/common/policies/write-boundaries.md": {"只准写列出的文件", "不另写记录"},
 		".steamai-vnext/contracts/learning-feedback.md":                    {"独立的脱敏变体", "不算真实后续 case 的 V4"},
@@ -40,6 +40,12 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 			}
 		}
 	}
+	// 压缩后可能只留 skill 的开头；关键分工入口不能藏在后面的首次分发细节里。
+	skill := string(writeForTarget(t, preview, ".claude/skills/steamai/SKILL.md").Data)
+	opening, _, found := strings.Cut(skill, "\n## ")
+	if !found || !strings.Contains(opening, "先派给正式成员") || !strings.Contains(opening, "每批最多 3 个且不嵌套") {
+		t.Fatal("Fresh skill 开头缺少正式派工与短任务边界")
+	}
 	roles := []string{"analysis-member.md", "reviewer.md"}
 	for i, member := range facts.Members {
 		text := string(writeForTarget(t, preview, ".steamai-vnext/members/"+member.Name+"/CLAUDE.md").Data)
@@ -48,7 +54,7 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 		if !strings.Contains(text, string(role)) || strings.Contains(text, strings.SplitN(string(otherRole), "\n", 2)[0]) {
 			t.Fatalf("member %s lost or mixed the real role contracts", member.Name)
 		}
-		if strings.Contains(text, "{{") || !strings.Contains(text, "HOLD_STALE_TASK") {
+		if strings.Contains(text, "{{") || !strings.Contains(text, "HOLD_STALE_TASK") || !strings.Contains(text, "每批最多 3 个且不嵌套") {
 			t.Fatalf("member %s did not retain the real member template", member.Name)
 		}
 		for label, value := range map[string]string{

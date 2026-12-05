@@ -10,7 +10,7 @@ Canonical repository：[`shuiyu486/STeamAI`](https://github.com/shuiyu486/STeamA
 
 ## 安装
 
-前提：本机已经安装并登录 Claude Code（成员 `--name` 基础启动要求 2.1.76 或更高版本；Windows 原生跨会话消息要求 2.1.248 或更高版本），且有原生 Git for Windows。
+前提：本机已经安装并登录 Claude Code，且有原生 Git for Windows。成员 `--name` 基础启动要求 Claude Code 2.1.76 或更高版本，Windows 原生跨会话消息要求 2.1.248 或更高版本。当前源码的 `steamai -c` / `-r` 还需要 `claude --help` 列出 `--system-prompt-snapshot`（已在 2.1.273 验证），才能续用旧聊天而不沿用旧版角色提示。
 
 1. 从 GitHub Release 下载 `steamai-windows-amd64.exe`、`steamai-release.json` 与 `SHA256SUMS`，先按 `SHA256SUMS` 核验两个文件，再确认 manifest 中的 exe SHA-256 与实际 exe 一致。
 2. 将 exe 放到临时目录并运行：
@@ -42,7 +42,7 @@ steamai
 - 完整有效的 `.steamai-vnext/`：继续当前 case，复用仍运行的 active 成员，按需重开未完成成员；
 - partial、来源不明或冲突：fail-closed，不自动 repair、迁移、覆盖或删除。
 
-**本机更新后，手头项目怎么办？** 照常在原项目目录运行 `steamai`（`-r` 选历史、`-c` 续聊也一样）。装有此功能的入口会在打开 Commander 前离线比较本项目用到的框架内容。内容没变就直接打开，不会只为一个新提交号打扰你；有更新时，只给本项目一条提示：**输入 `Y` 回车，更新并继续；直接回车，这次沿用原版。** 想看具体文件可先输入 `D`。不用重建项目、另跑 `upgrade` 或复制确认码。
+**本机更新后，怎么接着上次聊？** 正常退出这个项目的 Commander 和仍在运行的成员，在原项目根目录输入 `steamai -c`。如果本项目用到的框架文件有更新，**输入 `Y` 回车，更新并继续；直接回车，这次沿用原版。** 没有差异就直接续聊。无需重建项目、另跑 `upgrade` 或退出其它项目。想先看更新清单可输入 `D`；无参 `steamai` 开新对话，`steamai -r` 选择历史，两者也会先检查本项目更新。
 
 `steamai update` 只更新本机安装，不扫描项目，也不打断正在做的工作。原 Commander 还在就继续用原窗口；成员目录仍被占用时，本次按旧框架打开，不强关窗口。没有交互终端时不提问、不消费管道输入，也不更新项目。
 
@@ -96,10 +96,10 @@ Apply 在同卷 sibling staging 中生成并验证完整 state tree，先 no-rep
   两项各选 `opus`、`sonnet` 或 `haiku`，也可以选同一个。
 
   Commander 与关键研究/审查用高档，普通成员和短子 agent 默认常规档；高/常规是选档不是计费硬上限。别名仍由 Claude Code 按用户 `ANTHROPIC_DEFAULT_*_MODEL` 配置解析为实际模型，STeamAI 不重映射这些变量，不改变本机其它普通 Claude 会话或已有 case 的固定 snapshot；旧 case 文本里的 `--model opus` / `--model sonnet` 按高档/常规档的角色意图解析。完整合同见 [`vnext/capabilities.md`](vnext/capabilities.md)。
-- **子 agent**：各角色鼓励用显式常规档子 agent 分担短任务与大文件筛选（在原生 Agent(model=...) 传已解析的别名，不把 `high` / `standard` 当模型名），每批最多 5 个且不嵌套；主角色保留判断和整合，不把大段搜索结果搬回上下文。
+- **子 agent**：Commander、执行成员和 Reviewer 都可以把本职内的繁琐整理、大文件筛选、短链路核对交给子 agent，先让它筛，再按证据位置核验，不必把整份材料读进主会话。每位负责人每批最多 3 个且不嵌套，简单问题直接做。旧项目确认框架更新后仍保留成员任务文件；即使里面留有旧的较宽上限，也按更新后的项目规则或你更严的限制执行。默认在原生 Agent(model=...) 传已解析的常规档别名，不把 `high` / `standard` 当模型名。
 - **桌面 MCP**：跨 pack 的基础入口在 [`common/tooling/windows-desktop-mcp.md`](common/tooling/windows-desktop-mcp.md)。固定 Windows-MCP 0.8.9，关闭遥测，只暴露截图、键鼠等 9 项必要工具；通过 Claude Code 原生 user scope 一次接入，而非为每个软件造脚本。首次下载/注册与前台测试分别需要具体批准；仅复制入口不代表已安装或可控。它不能保证操作所有游戏、提权窗口或 UAC 界面，也不取代大漠、Airtest、Playwright。
 
-WezTerm 新标签继承 server 的环境，启动器会保留 Claude 配置域并清理嵌套会话标记，但不传递全部临时 shell 环境或把 token 放入命令行。模型别名到实际模型的映射仍由 Claude Code 用户配置（`ANTHROPIC_DEFAULT_*_MODEL`）解析；STeamAI 的两档选择（`steamai models`）只决定各角色用哪个别名，不重映射这些变量。这轮包含原生 Go 改动，需要新版 `steamai.exe`，仅更新文档不会改变已安装旧入口；已有 case 的固定 snapshot 不自动更新。新版入口用无参 `steamai` 进入已有项目时，会附带一句短导航，让 Commander 先读项目内已有的 `.steamai-vnext/CLAUDE.md` 及其指向的入口；`-c` / `-r` 续聊和成员会话不带这句。协作与接班规则仍只维护在 canonical skill 和 case 模板里：这句导航不改变旧项目的规则；要采用新内容，可在下次打开项目时选择更新。已打开的 Claude Code 会话不保证热发现新 MCP；需要时先正常退出，再从原目录 resume 同一会话，不在旧会话仍运行时另开同目录 writer。
+WezTerm 新标签继承 server 的环境，启动器会保留 Claude 配置域并清理嵌套会话标记，但不传递全部临时 shell 环境或把 token 放入命令行。模型别名到实际模型的映射仍由 Claude Code 用户配置（`ANTHROPIC_DEFAULT_*_MODEL`）解析；STeamAI 的两档选择（`steamai models`）只决定各角色用哪个别名，不重映射这些变量。会话级角色提示需要新版 `steamai.exe`：Commander（含 `-c` / `-r` 续聊）和成员启动时，都会收到各自的项目说明位置。聊天压缩后，Commander 回项目说明核对分工，成员回自己的正式任务和共享章程。已打开的进程不会热换提示；在原项目根目录用 `steamai -c` 继续原对话，无参才是开新对话。启动时的 `Y` 只更新项目内的框架文件，不替换本机程序。已打开的 Claude Code 会话不保证热发现新 MCP；需要时先正常退出，再从原目录 resume 同一会话，不在旧会话仍运行时另开同目录 writer。
 
 本机已通过 WezTerm 同窗新标签的真实两轮交互，以及 Windows-MCP 对自建窗口的裁剪截图、一次点击和短文本键入；测试窗口均正常关闭。这些历史验收对应当时的固定 `opus`/`sonnet` 参数路径；本轮两档映射（`steamai models`、`--tier` 启动）的真实网关与前台验收尚未执行。环境、首次失败原因及未验范围见[终端与桌面验收记录](docs/windows-desktop-results.md)，不代表任意游戏或所有 DPI 配置已通过。
 
@@ -141,7 +141,7 @@ Binary 路径提供一个显式 IDAPython 定点导出工具，读取已打开�
 
 ## 团队模型
 
-- **Commander**：理解目标与授权、按需组队、解决冲突、组织审查、集成交付和发起经验回流。分工看要交付什么，不猜工期。已有团队时，报告、实现、修复等能独立交付的工作优先交给已有负责人，上一项任务结束的成员可以重新派工。例如，Commander 可以检查集成结果；发现问题需要查因、修改和回归时，就在动手前明确执行成员。没有团队时，简单问题可以自己解决，不为每个动作组队。
+- **Commander**：理解目标与授权、按需组队、解决冲突、组织审查、集成交付和发起经验回流。分工看要交付什么，不猜工期。已有团队时，报告、实现、修复等能独立交付的工作优先交给已有负责人，上一项任务结束的成员可以重新派工。例如，Commander 检查集成结果发现缺陷，会把失败现象和验收条件派给执行成员，而不是自己或让自己的子 agent 先改一版。没有团队时，简单问题可以自己解决，不为每个动作组队。
 - **正式成员**：每名成员拥有 `.steamai-vnext/members/<name>/CLAUDE.md`，身份与当前任务属于该目录，不属于 session ID。Commander 通过原生 launcher 打开用户可见、可输入的普通 Claude Code 会话（WezTerm 同窗新标签优先），并以成员名设置原生 session 的可读寻址提示；发送前在同一 Claude Code 配置域中取得 `claude agents --json` 的 exact cwd→name 映射，并与 `ListAgents` 的当前可达 name 唯一相交，不能靠任一单独来源认定成员。
 - **Reviewer**：只读 artifact/evidence/finding/spec/run/candidate/patch，只写 `reviews/` 与任务指定的 exact evaluation attestation，不执行 heavy action或运行 arms。
 - active team 默认最多 3 名执行成员 + 1 名 Reviewer；每个问题一名 owner、最多一名 verifier。

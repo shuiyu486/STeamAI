@@ -14,26 +14,26 @@ func TestRoleTierConfigAndDesktopRouting(t *testing.T) {
 			"%LOCALAPPDATA%\\STeamAI\\models.json", "允许同档",
 			"high=opus", "standard=sonnet",
 			"历史的 high / standard 角色意图",
-			"每批最多 5 个且不嵌套", "不修改全局模型配置",
+			"每批最多 3 个且不嵌套", "不修改全局模型配置",
 			"不是计费硬上限", "已有会话不强切", "Agent(model=...)",
 		},
 		"common/policies/subagents.md": {
-			"每批最多 5 个且不嵌套", "standard 档", "Agent(model=...)",
+			"每批最多 3 个且不嵌套", "standard 档", "Agent(model=...)",
 			"fork 型子 agent 继承父会话模型", "不为此修改原生 Claude 环境",
 		},
 		"common/policies/context-budget.md": {"不在主会话重复执行", "不读取子 agent 完整 transcript"},
 		"vnext/templates/case/CLAUDE.md": {
 			"high 档", "standard 档", "steamai models",
-			"不把 `high` / `standard` 当 Claude 模型名", "每批最多 5 个且不嵌套",
+			"不把 `high` / `standard` 当 Claude 模型名", "每批最多 3 个且不嵌套",
 		},
 		"vnext/templates/member/CLAUDE.md": {
 			"standard 档", "steamai models", "Agent(model=...)",
-			"不把 `high` / `standard` 当 Claude 模型名", "每批最多 5 个且不嵌套",
+			"不把 `high` / `standard` 当 Claude 模型名", "每批最多 3 个且不嵌套",
 		},
 		".claude/skills/steamai/SKILL.md": {
 			"--tier high|standard", "steamai models", "%LOCALAPPDATA%\\STeamAI\\models.json",
 			"WezTerm", "common/tooling/windows-desktop-mcp.md",
-			"fork 型子 agent 继承父会话模型",
+			"fork 型子 agent 继承父会话模型", "每批最多 3 个且不嵌套",
 			"claude --model <high 档当前别名>",
 		},
 		"vnext/capabilities.md": {

@@ -34,7 +34,12 @@ var (
 	}
 )
 
-const memberInitialPrompt = "读取当前目录 CLAUDE.md 与父级 case 规则，开始执行当前正式任务。"
+const (
+	memberInitialPrompt = "读取当前目录 CLAUDE.md 与父级 case 规则，开始执行当前正式任务。"
+	// 只指向该项目自己的文件，不把某一版分工规则或批量上限写进启动器。
+	commanderRoleHint = "本会话是 Commander。项目建成后，接班、续聊或上下文压缩后动手前，按 .steamai-vnext/CLAUDE.md 的分工和交接核对当前负责人，子 agent 按本项目约定使用。"
+	memberRoleHint    = "本会话是正式成员。上下文压缩或续聊后动手前，按 ./CLAUDE.md 核对当前任务，并按 ../../CLAUDE.md 的协作章程核对本项目的子 agent 约定。"
+)
 
 type caseState uint8
 
@@ -410,12 +415,12 @@ func (a *app) openCommander(entry string) error {
 	if err != nil {
 		return err
 	}
-	// 只给已有项目的新对话指明项目内入口；分工和接班规则仍以该项目的文件为准。
-	var entryHint string
-	if state == caseCurrent && entry == "/steamai" {
-		entryHint = "本次是已有项目的新 Commander 对话：先读 .steamai-vnext/CLAUDE.md，沿其中的当前任务和产物入口核实进度，按项目约定接手。"
+	args := tiers.claudeArgs(tierHigh, commanderRoleHint)
+	if entry == "--continue" || entry == "--resume" {
+		// 续用聊天历史，但不要让那段历史的首轮提示覆盖本次传入的角色导航。
+		args = append(args, "--system-prompt-snapshot", "off")
 	}
-	args := append(tiers.claudeArgs(tierHigh, entryHint), entry)
+	args = append(args, entry)
 	if state == caseFresh {
 		source, err := a.platform.CanonicalSource()
 		if err != nil {
@@ -449,7 +454,7 @@ const (
 )
 
 // 把本次启动使用的两个别名交给 LLM；任务分档与原生子 agent 调用仍由角色决定。
-func (tiers modelTiers) claudeArgs(tier, entryHint string) []string {
+func (tiers modelTiers) claudeArgs(tier, roleHint string) []string {
 	model := tiers.Standard
 	if tier == tierHigh {
 		model = tiers.High
@@ -457,10 +462,7 @@ func (tiers modelTiers) claudeArgs(tier, entryHint string) []string {
 	policy := fmt.Sprintf("本次 STeamAI 模型设置：高档 high=%[1]s，常规档 standard=%[2]s。日常角色用这两个档位，不沿用旧模板里的固定别名。"+
 		"启动正式成员传 --tier high 或 --tier standard。原生子 agent 默认显式传 model=%[2]s；确需高档时传 model=%[1]s，不传 high/standard 作为模型名。"+
 		"用户更具体的选择和维护验收预算仍优先。", tiers.High, tiers.Standard)
-	if entryHint != "" {
-		policy += "\n" + entryHint
-	}
-	return []string{"--model", model, "--append-system-prompt", policy}
+	return []string{"--model", model, "--append-system-prompt", policy + "\n" + roleHint}
 }
 
 func memberLaunchOptions(args []string) (name string, trustWorkspace bool, tier string, err error) {
@@ -649,7 +651,7 @@ func (a *app) memberProcessAt(caseRoot, name, tier string, tiers modelTiers) (pr
 	}
 	return processSpec{
 		Path: claude,
-		Args: append(tiers.claudeArgs(tier, ""), "--name", name, memberInitialPrompt, "--add-dir", caseRoot),
+		Args: append(tiers.claudeArgs(tier, memberRoleHint), "--name", name, memberInitialPrompt, "--add-dir", caseRoot),
 		Dir:  memberRoot,
 		Env:  withoutEnvironment(os.Environ(), "CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", memberWindowAddressEnv),
 	}, nil

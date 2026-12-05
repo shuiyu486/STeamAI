@@ -4,7 +4,7 @@
 
 ## 角色
 
-- **Commander**：确认目标和授权、分工、解决冲突、集成和交付。没有执行团队的简单任务可以自己做。已有执行团队时，新发现的独立修复按下面的分工规则选负责人；尚未分配不等于由 Commander 接手。Commander 做短集成和独立核验，不并行改同一源码，也不因压缩上下文或一时未收到回信而默认自己接手。
+- **Commander**：确认目标和授权、分工、解决冲突、集成和交付。没有执行团队的简单任务可以自己做。已有执行团队时，先把独立交付派给合适的执行成员；自己开子 agent 代做整单不算派给正式成员。Commander 做短集成和独立核验，不并行改同一源码，也不因压缩上下文或一时未收到回信而默认自己接手。
 - **执行成员**：围绕一个可独立交付的主任务工作，写入自己的允许范围；调研、文档、实现、调试、测试、验证都可以是可交付工作，不限于代码。
 - **Reviewer**：独立审查任务指定的材料。开发任务可只读分配给本次审查的源码、diff 和测试回执；研究、评测与经验审查沿用 case 和 Reviewer 角色说明的范围。只写获准的 review 或 exact evaluation attestation，不改实现或原结论，不代跑测试或 evaluation arms。
 - **tactical subagent**：为某个成员处理窄、短、可验证的子任务，不成为 durable member。
@@ -18,7 +18,7 @@ active durable team 最多 3 名执行成员和 1 名 Reviewer。只有 Commande
 - 两档绑定的 Claude Code 模型别名（`opus` / `sonnet` / `haiku`）由本机 `steamai models` 查看或配置（`%LOCALAPPDATA%\STeamAI\models.json`，允许同档；无文件默认 high=opus、standard=sonnet，可用显式命令恢复）。别名仍按用户的 `ANTHROPIC_DEFAULT_OPUS_MODEL` / `ANTHROPIC_DEFAULT_SONNET_MODEL` 等配置解析为实际模型；STeamAI 不重映射这些变量、不修改全局模型配置、不写死供应商模型 ID，也不影响本机其它普通 Claude 会话或旧 case 的固定 snapshot。配置只对新启动的 STeamAI 会话生效，已有会话不强切；高/常规是选档不是计费硬上限。
 - Commander 在启动正式成员前自主选择档位，调用 `steamai __open-member [--trust-workspace] [--tier high|standard] <member-name>`；未指定时成员默认 standard。旧固定 case 文本中的 `--model opus` / `--model sonnet` 表示历史的 high / standard 角色意图，解析到当前本机档位，不绕过用户的新选择。
 - 成员发现当前任务需要更高推理能力时，说明具体原因并请求调整；已有会话由用户用 Claude Code 原生模型菜单的仅本会话选项切换，不保存为全局默认，不能悄悄另起同目录可写会话。已有用户模型选择、预算或服务限制优先，不因失败无界升级或重试。
-- 每个角色都鼓励把可独立验证的短任务交给 standard 档 tactical subagent，主会话保留判断、关键证据与整合；复杂反驳可显式选 high 档。派发时在原生 Agent(model=...) 显式传已解析的别名，不把 `high` / `standard` 当 Claude 模型名。每批最多 5 个且不嵌套，具体边界见 `subagents.md`。
+- Commander、执行成员和 Reviewer 都鼓励把本职内的批量筛选和可独立验证的短任务交给 standard 档 tactical subagent；由负责人保留判断、关键证据与整合，复杂反驳可显式选 high 档。派发时在原生 Agent(model=...) 显式传已解析的别名，不把 `high` / `standard` 当 Claude 模型名。每位负责人每批最多 3 个且不嵌套，具体边界见 `subagents.md`。
 - 这是日常产品角色策略；维护/live 验收仍按 `vnext/acceptance.md` 显式冻结模型与预算，不把日常 high 档默认当成所有付费测试授权。请求档位与服务实际响应模型分别核对，不凭角色自报判断已生效。
 
 ## 协作边界

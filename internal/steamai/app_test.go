@@ -100,10 +100,10 @@ func TestCommanderLaunchUsesFreshAndCurrentSkillSources(t *testing.T) {
 		{name: "current auxiliary", prepare: func(root string) { materializeCurrentCaseFixtureWithAuxPack(t, root, "aux-pack") }, wantArgs: []string{"/steamai"}},
 		{name: "configured fresh", custom: true, wantArgs: []string{"/steamai", "--add-dir", source}},
 		{name: "configured current", custom: true, prepare: func(root string) { materializeCurrentCaseFixture(t, root) }, wantArgs: []string{"/steamai"}},
-		{name: "pick fresh", cliArgs: []string{"-r"}, wantArgs: []string{"--resume", "--add-dir", source}},
-		{name: "continue fresh", cliArgs: []string{"--continue"}, wantArgs: []string{"--continue", "--add-dir", source}},
-		{name: "pick current", cliArgs: []string{"--resume"}, custom: true, prepare: func(root string) { materializeCurrentCaseFixture(t, root) }, wantArgs: []string{"--resume"}},
-		{name: "continue current", cliArgs: []string{"-c"}, custom: true, prepare: func(root string) { materializeCurrentCaseFixture(t, root) }, wantArgs: []string{"--continue"}},
+		{name: "pick fresh", cliArgs: []string{"-r"}, wantArgs: []string{"--system-prompt-snapshot", "off", "--resume", "--add-dir", source}},
+		{name: "continue fresh", cliArgs: []string{"--continue"}, wantArgs: []string{"--system-prompt-snapshot", "off", "--continue", "--add-dir", source}},
+		{name: "pick current", cliArgs: []string{"--resume"}, custom: true, prepare: func(root string) { materializeCurrentCaseFixture(t, root) }, wantArgs: []string{"--system-prompt-snapshot", "off", "--resume"}},
+		{name: "continue current", cliArgs: []string{"-c"}, custom: true, prepare: func(root string) { materializeCurrentCaseFixture(t, root) }, wantArgs: []string{"--system-prompt-snapshot", "off", "--continue"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			caseRoot := filepath.Join(root, test.name)
@@ -131,9 +131,8 @@ func TestCommanderLaunchUsesFreshAndCurrentSkillSources(t *testing.T) {
 			}
 			got := p.attached[0]
 			assertRoleLaunch(t, got.Args, high, high, standard, test.wantArgs)
-			wantCaseEntry := test.prepare != nil && len(test.cliArgs) == 0
-			if strings.Contains(got.Args[3], ".steamai-vnext/CLAUDE.md") != wantCaseEntry {
-				t.Fatalf("只有已有项目新开的 Commander 才应收到接班入口: %v", got.Args)
+			if !strings.Contains(got.Args[3], ".steamai-vnext/CLAUDE.md") || !strings.Contains(got.Args[3], "压缩") {
+				t.Fatalf("Commander 启动或续聊缺少压缩后的项目入口: %v", got.Args)
 			}
 			if got.Dir != caseRoot {
 				t.Fatalf("cwd = %s want %s", got.Dir, caseRoot)
@@ -281,6 +280,10 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 	}
 	memberArgs := []string{"--name", "static-analysis", memberInitialPrompt, "--add-dir", caseRoot}
 	assertRoleLaunch(t, p.attached[0].Args, "sonnet", "opus", "sonnet", memberArgs)
+	hint := p.attached[0].Args[3]
+	if !strings.Contains(hint, "压缩") || !strings.Contains(hint, " ./CLAUDE.md ") || !strings.Contains(hint, " ../../CLAUDE.md ") {
+		t.Fatalf("成员会话缺少压缩后的成员与 case 入口: %s", hint)
+	}
 	assertIndependentSessionEnvironment(t, p.attached[0].Env)
 	for _, entry := range p.attached[0].Env {
 		if strings.HasPrefix(strings.ToUpper(entry), "CLAUDE_CONFIG_DIR=") {

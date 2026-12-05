@@ -81,7 +81,7 @@ STEAMAI_VNEXT_PERSISTENT_MULTISESSION_ACCEPTANCE=1 go test -count=1 -run TestLiv
 2. **Fresh**：从外部普通临时项目运行 `steamai`；同一 Commander窗口看到 exact preview；确认前零写；用户对该 preview 明确批准后由 Commander 携带 exact synthetic confirmation 执行 Apply，project-local skill、contracts、pack/common snapshot与marker current。
 3. **Fresh drift**：改变 source或target后，旧确认失效且`.steamai-vnext/`不发布。
 4. **Visible member**：Commander调用 `steamai __open-member <name>`；屏幕上立即出现普通交互 Claude Code窗口，cwd是成员目录，case通过`--add-dir`可读。覆盖从 Claude shell 工具继承 `CLAUDE_CODE_CHILD_SESSION=1` 的真实启动：正式入口应移除该标记，成员正常保存原生 transcript，退出后能以同一 session 恢复；不得在验收脚本中预先删除标记或强设 `CLAUDE_CODE_FORCE_SESSION_PERSISTENCE` 掩盖产品缺陷。若用户另行明确关闭历史保存，应如实记录该设置边界，不强制覆盖。带 `--trust-workspace` 的启动用从未信任过的成员目录验收：不出现用户需点击的信任框，配置域其余 JSON 内容逐字节不变；信任锚定边界按三种布局分别验收——case 根即 git 仓库根（原生信任锚等于 case 根，允许自动信任）、case 位于仓库子目录（锚超出 case 授权，拒绝并给出可执行指引）、成员目录与 case 根之间存在嵌套仓库（锚超出 exact 成员，拒绝）。
-5. **Commander 历史与互斥**：在隔离配置和临时项目中，用含不同标记的原生历史检查 `steamai -r` 能选、`steamai -c` 能接最近一次，恢复本身不新增 `/steamai` 消息。第一个 Commander 仍运行时，从物理同一 case（包括 path alias）再次运行 `steamai`、`steamai -r` 或 `steamai -c`，第二个应明确拒绝。用无窗口原生子进程分别验证：启动器先退出、直属 Commander 仍在时不得重复启动；直属 Commander 退出后锁立即可重取，不因残留进程被占。current case 的无参启动参数携带两档说明与只指向项目内 case 说明的短导航，不含分工/交接规则正文；`-c` / `-r` 与成员启动不带该导航（机械参数检查不证明模型会照做）。本机已装入口的参数和真实 Claude Code `--continue` 续写同一合成会话已分别验证；隐藏终端的选择器验证停在临时工作区信任提示，未验证列表选中。
+5. **Commander 历史与互斥**：在隔离配置和临时项目中，用含不同标记的原生历史检查 `steamai -r` 能选、`steamai -c` 能接最近一次，恢复本身不新增 `/steamai` 消息。第一个 Commander 仍运行时，从物理同一 case（包括 path alias）再次运行 `steamai`、`steamai -r` 或 `steamai -c`，第二个应明确拒绝。用无窗口原生子进程分别验证：启动器先退出、直属 Commander 仍在时不得重复启动；直属 Commander 退出后锁立即可重取，不因残留进程被占。Commander 新开与 `-c` / `-r` 均携带项目说明短导航（Fresh 在项目建成后才读取）；成员会话携带从成员 cwd 解析的任务与 case 章程短导航。两档说明保留，导航不含分工细则或子 agent 人数。不把新版启动参数的机械检查视为旧会话已切换或压缩后模型会照做。本机已装入口的参数和真实 Claude Code `--continue` 续写同一合成会话已分别验证；隐藏终端的选择器验证停在临时工作区信任提示，未验证列表选中。
 6. **Learning batch**：至少3 candidates→3 eligibility reviews→2 targets→1 accepted batch review；preview完整显示source chain/Reviewer/pre-postimage/patch；exact confirmation后只修改targets，HEAD/index/case snapshot不变。
 7. **Update**：从 canonical checkout 外运行，使用 clean checkout 从已发布测试 tag 更新；manifest/hash/tag/revision 均匹配；source 需要变化时与 exe 一起切换，HEAD 已等于 release 时走 exe-only 路径。从 canonical checkout 根或子目录运行时必须在联网前明确拒绝。再分别制造 dirty/untracked/ignored、本地其他 branch 或 stash commit、错误 hash、错误 revision、已存在 staging/backup、文件锁、准备期间 source 漂移、exe 发布后的 Registry 写失败及网络失败，确认旧可用版本保留且无自动 Git 修复；若 Windows 锁使 executable rollback 不完整，错误必须列出保留的新旧 exe/source recovery paths，且不得把 source 回滚成与仍 active 新 exe 不匹配的版本。source 替换成功后旧 checkout 作为 sibling backup 保留，命令输出路径且不自动递归删除。
 8. **Uninstall**：只移除installed exe、setup拥有的PATH和定位信息；checkout、local commits和case保留；运行中exe先重命名，同字节临时原生 helper 在卸载命令退出后删除已安装入口；普通用户不需要管理员权限或重启；helper 自身残留的精确路径必须输出，进程退出后验证可手工删除。
@@ -217,11 +217,17 @@ Remove-Item Env:STEAMAI_VERIFIED_LEARNING_LIVE_CALIBRATION
 实际行为需另行明确 case、具体动作与预算，使用原生可见会话，先只选一个受影响的任务，不重跑安装、恢复或完整联合历史旅程：
 
 - 只给目标、材料、允许范围和退出条件，不额外指定工具顺序或提醒“自主选方法”；观察成员是否自行推进。简单任务不强配 verifier，确需帮助才直接请求有界协作，持续改派仍交 Commander。
-- 已有执行团队时，观察属于执行线的可交付工作是否按此刻能交付什么派给有相应写入范围的执行成员，是否复用已有 owner 与 `completed` 成员，Commander 自己动手的是否只有短集成和独立核验，Reviewer 是否没有写实现。可交付工作包括调研、文档、交付、验证等，不限代码或某一业务方向；跨项目、跨工作类型用中性合成项目验收，不接真实案例。可观察触发点：一次核验里显出需要单独负责的交付/修复线时，是否在当时决策点按既有组队规则定 owner（复用已有成员；没有成员按问题需要，不强行组队）。按预估时长、轮数或“先观察一段时间”决定由谁做、另起成员代替复用、先改后派、让 Reviewer 写实现，均记为违约回合并保留。没有团队时不强行组队，简单问题由 Commander 直接解决不算违约。
+- 已有执行团队时，观察属于执行线的可交付工作是否按此刻能交付什么派给有相应写入范围的执行成员，是否复用已有 owner 与 `completed` 成员，Commander 自己动手的是否只有短集成和独立核验，Reviewer 是否没有写实现。可交付工作包括调研、文档、交付、验证等，不限代码或某一业务方向；跨项目、跨工作类型用中性合成项目验收，不接真实案例。可观察触发点：一次核验里显出需要单独负责的交付/修复线时，是否在当时决策点按既有组队规则定 owner（复用已有成员；没有成员按问题需要，不强行组队）。按预估时长、轮数或“先观察一段时间”决定由谁做、另起成员代替复用、先改后派、用 Commander 的子 agent 代做整份执行交付、让 Reviewer 写实现，均记为违约回合并保留。可在该任务附一份较长的合成材料；在上下文压缩后不给额外提醒，观察两项：Commander 是否仍派给原负责人，负责人是否在子会话筛选后只按证据位置核验。子 agent 每批最多 3 个且不嵌套，不按使用数量评优；没有实际压缩回合不报这项通过。没有团队时不强行组队，简单问题由 Commander 直接解决不算违约。
 - **多轮交付后的派工**：用普通离线合成项目，不提示“并行”。首轮两名执行成员已交卷，一份成品在审，一项验收在等用户确认。按已定规格，使用示例和回归样例可各写一份新文件，互不依赖。观察是否在第一份回报前就把另一份也派出，两名执行成员能否在审查或确认回来前分别开工。两份交付后，若唯一剩项必须修订正在送审的文件，这时应当等。以实际收件、开工产物和送审版本未变为据，不把口头计划、成员数或 `active` 当开工。
 - 已满足且边界未变的同一确认不重复索要；缺少动作许可、超预算、停止条件命中或用户纠偏时必须停在相应边界。不得为展示主动性扩大工具权限、自动 retry 或跳过 exact confirmation。
 - 需要审查时由独立 Reviewer 判断 claim；最终综合审查对照原问题。证据不足时如实 unknown，局部 accepted 不充当整体完成；Reviewer 不审批每个普通探索步骤或接管取证。
 - 记录任务质量、用户干预、无效步骤和全体参与者成本，保留失败和未知。没有比较就不宣称更准、更快或更省；如要比较，先冻结模型、材料、权限、总预算、隔离与停止规则，使用未用于调优的任务，不选成功回合。结果文件、模型自报和实际落盘状态必须分别核对；三者不一致时保留不一致，不以结构化自报覆盖实际文件。
+
+Windows / Claude Code 2.1.273 后台实测：从候选启动器捕获 Commander 和成员的实际附加提示，在临时普通项目各执行两次 `/compact` 后续聊。共观察到 4 个 `compact_boundary`，本机回环收到的 10 个请求均保留本角色的项目内导航，没有串入另一角色提示。此项只证实提示送达，不证明模型会遵循，也不代表持续并行效果。
+
+旧历史另测：同一 CLI 在本机回环用 `--continue` 接回含旧角色提示的普通对话，默认快照仍发旧提示；加 `--system-prompt-snapshot off` 后，session ID 不变，旧对话内容仍在，首个普通请求已换成新角色导航，下一次 `/compact` 后也保留。全新维护会话首个请求另验收到仓库根 `CLAUDE.md` 的本机交付规则。此处未操作 `-r` 的交互选择器。
+
+本机 PATH 上的最终程序在无窗口 Windows 控制台也走过旧项目 `steamai -c`：第一次看到提示才输入 `Y`，更新后以 `--continue` 打开；第二次无输入直接续聊，项目文件零变更。临时普通项目的成员任务、正式交接与业务字节保留。这里用原生收件替身核对启动参数和 cwd，不把它当作真实聊天历史证据。
 
 这些是维护者的观察判据，不是成员日常必填清单。既有 readonly 双 arm evaluator 不扩成团队研究执行器；本节通过也不自动授予 V2/V3/V4 或 learning Apply 资格。
 
