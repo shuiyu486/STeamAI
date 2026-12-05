@@ -97,11 +97,21 @@ func buildWrites(source frozenSource, caseRoot string, facts Facts) ([]PlannedWr
 	if strings.Contains(caseFile, "{{") {
 		return nil, nil, "", errors.New("case template 仍有未解析 placeholder")
 	}
+	limit, err := markerTeamLimit(caseFile, caseTemplateRecord.Data)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if facts.TeamLimit != "" && !templateHasTeamLimit(caseTemplateRecord.Data) {
+		return nil, nil, "", errors.New("Fresh case 旧模板不支持 teamLimit")
+	}
+	if templateHasTeamLimit(caseTemplateRecord.Data) && limit != facts.effectiveTeamLimit() {
+		return nil, nil, "", errors.New("Fresh case 模板没有物化预期的正式成员上限")
+	}
 	if _, err := validateCaseMarkerText(caseFile, snapshotMetadata{
 		Pack: facts.Pack, AuxPack: facts.AuxPack, Revision: source.Revision,
 		PackTree: source.PackTree, AuxPackTree: source.AuxPackTree, CommonTree: source.CommonTree,
 		PayloadDigest: snapshotDigest,
-	}); err != nil {
+	}, limit); err != nil {
 		return nil, nil, "", fmt.Errorf("Fresh case template identity 无效: %w", err)
 	}
 	writes = append(writes, generatedWrite("case", ".steamai-vnext/CLAUDE.md", []byte(caseFile)))
@@ -203,7 +213,7 @@ func renderCaseTemplate(template string, facts Facts, source frozenSource, snaps
 		"{{STOP_CONDITIONS}}": facts.Stop, "{{PACK_NAME}}": facts.Pack,
 		"{{PACK_REVISION}}": source.Revision, "{{PACK_SNAPSHOT_TREE}}": source.PackTree,
 		"{{COMMON_SNAPSHOT_TREE}}": source.CommonTree, "{{SNAPSHOT_DIGEST}}": snapshotDigest,
-		"{{TEAM_ROSTER_ROWS}}": strings.Join(rows, "\n"),
+		teamLimitPlaceholder: facts.effectiveTeamLimit(), "{{TEAM_ROSTER_ROWS}}": strings.Join(rows, "\n"),
 	}
 	for placeholder, value := range replacements {
 		template = strings.ReplaceAll(template, placeholder, value)

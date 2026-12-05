@@ -8,7 +8,7 @@
 
 - 一个 pack 只保存可跨 case 复用、已脱敏的领域方法与边界。
 - 不保存真实样本、trace/dump/capture、payload、flag、凭据、客户信息、绝对 case 路径或 case 进度。
-- pack 只能建议职责；durable member 由 Commander 按需创建，active team 仍受 3 名执行成员 + 1 名 Reviewer 上限约束。
+- pack 只能建议职责；durable member 由 Commander 按需创建，active team 容量以各 case `CLAUDE.md` Case 边界声明的正式成员上限（执行+审查）为准（新项目有效默认 `4+1`），pack 不作为额度来源。
 - heavy action 不由 manifest 自动授权。必须同时落在明确 case scope、获得针对具体动作的用户确认，并通过 Claude Code 工具权限；范围、预算或副作用漂移时停止。
 - learning 只从 current accepted finding/review chain 提炼；Reviewer 先判断 candidate eligibility，再绑定最终 exact patch identity，用户只确认完整 exact tuple。candidate exact SHA 在创建后由 review/confirmation 外部记录，不写入 candidate 自身。
 - selected pack 与完整 `common/**` 以同一 HEAD revision 为 provenance anchor，从 current stage-0 tracked working-tree bytes 物化到 case-local 只读 snapshot；payload digest 覆盖排序后的 path、Git mode/blob、bytes 与 SHA-256，case 日常不读取 mutable source clone。
@@ -54,7 +54,7 @@ packs/<pack>/
 - `references`、`templates`、`policies`、`tooling` 都是 YAML string list；不允许 map/registry 方言。
 - 所有路径相对、存在且位于 pack root；`policies` 可显式引用 `../../common/policies/*.md`，其它字段不能逃逸 pack root。
 - `entrypoints` 指向可读的按需入口。
-- `teamHints` 使用 `suggestedMembers`、`reviewer`、`ownerPerQuestion`、`verifierPerQuestion` 和 `durableTeamLimit`，它是建议而非 task/owner database。
+- `teamHints` 使用 `suggestedMembers`、`reviewer`、`ownerPerQuestion`、`verifierPerQuestion` 和 `durableTeamLimit: case-local`，它是建议而非 task/owner database，也不作为团队容量来源。
 - `heavyActions` 必须有唯一 `id`、具体标题、风险、授权条件、`requiredToolPermission: true` 和非空停止条件；它不创建 gate、receipt、lease 或 durable autonomy 状态。
 - `learningTargets` 只展开到 selected pack 内已有、tracked、regular、非 symlink 的 Markdown；不允许 YAML/JSON、目标外路径或新文件。
 - 唯一允许的脱敏字段是非空 `denyPatterns`；不得再引入 `learningDenyPatterns` 方言。

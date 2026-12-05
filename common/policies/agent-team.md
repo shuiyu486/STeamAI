@@ -9,7 +9,7 @@
 - **Reviewer**：独立审查任务指定的材料。开发任务可只读分配给本次审查的源码、diff 和测试回执；研究、评测与经验审查沿用 case 和 Reviewer 角色说明的范围。只写获准的 review 或 exact evaluation attestation，不改实现或原结论，不代跑测试或 evaluation arms。
 - **tactical subagent**：为某个成员处理窄、短、可验证的子任务，不成为 durable member。
 
-active durable team 最多 3 名执行成员和 1 名 Reviewer。只有 Commander 可以创建 durable member；新增前优先复用现有成员，其次使用 tactical subagent。case `CLAUDE.md` 是 roster lifecycle 的唯一 durable source：只允许 `active`、`completed`、`inactive`，且只有 `active` 计入上限；这些状态不表示 session 是否运行。
+active durable team 的容量以本 case `CLAUDE.md` Case 边界声明的正式成员上限（执行+审查）为准：新项目默认 `4+1`，Fresh 时可用可选 JSON 字符串 `teamLimit`（如 `5+2`，两侧均为非负整数，不加前导零）指定；旧固定项目在确认框架升级前继续按原有 `3+1` 执行。旧 roster 图例或成员文件里的框架默认数字不是配置，用户明确的更严约束仍优先；pack `teamHints` 只是职责建议，不作为额度来源。只有 Commander 可以创建 durable member；新增前优先复用现有成员，其次使用 tactical subagent。case `CLAUDE.md` 是 roster lifecycle 的唯一 durable source：只允许 `active`、`completed`、`inactive`，且只有 `active` 计入上限；这些状态不表示 session 是否运行。调整上限须经用户明确同意，只改 Case 边界那一行，不借此改动队伍、任务或权限；新值会低于任一现有 active 数时先说明并不写，也不自行停用成员。
 
 ## 模型按任务分配
 

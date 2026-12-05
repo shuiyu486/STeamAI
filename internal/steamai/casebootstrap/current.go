@@ -35,6 +35,7 @@ type CurrentIdentity struct {
 	CommonTree    string
 	SourceDigest  string
 	PayloadDigest string
+	TeamLimit     string // 当前项目的有效上限，按 execution+reviewer 表示。
 	Roster        []RosterMember
 }
 
@@ -43,6 +44,7 @@ type currentSnapshot struct {
 	metadata snapshotMetadata
 	manifest []byte
 	marker   []byte
+	template []byte // 来自本次已验证的 immutable-files；最早的项目可以没有。
 }
 
 type RosterMember struct {
@@ -65,9 +67,12 @@ type currentIssue struct {
 func (e *currentIssue) Error() string { return e.err.Error() }
 func (e *currentIssue) Unwrap() error { return e.err }
 
-// CurrentIssue 只返回固定的检查位置，不把损坏文件正文或业务内容显示给用户。
+// CurrentIssue 指出检查位置；容量诊断只含规范数字或固定格式说明，不带文件正文或业务内容。
 func CurrentIssue(err error) string {
 	if issue, ok := errors.AsType[*currentIssue](err); ok {
+		if capacity, ok := errors.AsType[teamLimitError](issue.err); ok {
+			return issue.section + "：" + capacity.Error()
+		}
 		return issue.section
 	}
 	return "项目根目录或框架文件"
@@ -124,14 +129,19 @@ func inspectCurrent(caseRoot string, publishing bool, checked *currentSnapshot) 
 	if err := validateSnapshotPayload(caseRoot, metadata); err != nil {
 		return CurrentIdentity{}, &currentIssue{".steamai-vnext/pack-snapshot（固定包内容）", err}
 	}
-	if err := validateImmutableFiles(caseRoot, metadata.ImmutableFiles); err != nil {
+	template, err := validateImmutableFiles(caseRoot, metadata.ImmutableFiles)
+	if err != nil {
 		return CurrentIdentity{}, &currentIssue{"项目 skill 或 .steamai-vnext/contracts", err}
 	}
 	marker, err := os.ReadFile(filepath.Join(caseRoot, filepath.FromSlash(caseMarkerRel)))
 	if err != nil {
 		return CurrentIdentity{}, &currentIssue{caseMarkerRel, err}
 	}
-	roster, err := validateCaseMarkerText(string(marker), metadata)
+	limit, err := markerTeamLimit(string(marker), template)
+	if err != nil {
+		return CurrentIdentity{}, &currentIssue{caseMarkerRel, err}
+	}
+	roster, err := validateCaseMarkerText(string(marker), metadata, limit)
 	if err != nil {
 		return CurrentIdentity{}, &currentIssue{caseMarkerRel, err}
 	}
@@ -139,13 +149,13 @@ func inspectCurrent(caseRoot string, publishing bool, checked *currentSnapshot) 
 		return CurrentIdentity{}, &currentIssue{".steamai-vnext/members 与项目成员清单", err}
 	}
 	if checked != nil {
-		*checked = currentSnapshot{metadata, manifest, marker}
+		*checked = currentSnapshot{metadata: metadata, manifest: manifest, marker: marker, template: template}
 	}
 	return CurrentIdentity{
 		Pack: metadata.Pack, AuxPack: metadata.AuxPack, Revision: metadata.Revision,
 		PackTree: metadata.PackTree, AuxPackTree: metadata.AuxPackTree,
 		CommonTree: metadata.CommonTree, SourceDigest: metadata.SourceDigest, PayloadDigest: metadata.PayloadDigest,
-		Roster: roster,
+		TeamLimit: limit, Roster: roster,
 	}, nil
 }
 
@@ -154,7 +164,7 @@ func prefixedSHA256(value string) bool {
 	return ok && shaPattern.MatchString(digest)
 }
 
-func validateCaseMarkerText(text string, metadata snapshotMetadata) ([]RosterMember, error) {
+func validateCaseMarkerText(text string, metadata snapshotMetadata, limit string) ([]RosterMember, error) {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	if strings.TrimSpace(text) == "" {
 		return nil, errors.New("current case marker 为空")
@@ -261,8 +271,11 @@ func validateCaseMarkerText(text string, metadata snapshotMetadata) ([]RosterMem
 		}
 		roster = append(roster, member)
 	}
-	if !inRoster || activeExecution > 3 || activeReviewer > 1 {
-		return nil, errors.New("current roster 缺失或 active 成员超过上限")
+	if !inRoster {
+		return nil, errors.New("current roster 缺失")
+	}
+	if err := checkTeamLimit(limit, activeExecution, activeReviewer); err != nil {
+		return nil, err
 	}
 	return roster, nil
 }
@@ -382,31 +395,35 @@ func SupportsVerifiedLearning(caseRoot string) (bool, error) {
 	return true, nil
 }
 
-func validateImmutableFiles(caseRoot string, records []PlannedWrite) error {
+func validateImmutableFiles(caseRoot string, records []PlannedWrite) ([]byte, error) {
 	if len(records) == 0 {
-		return errors.New("snapshot 缺少 immutable-files")
+		return nil, errors.New("snapshot 缺少 immutable-files")
 	}
+	var caseTemplate []byte
 	expectedContracts := map[string]bool{}
 	seen := map[string]bool{}
 	for _, record := range records {
 		clean, err := cleanRelativePath(record.TargetPath)
 		if err != nil || clean != record.TargetPath || seen[record.TargetPath] || record.Bytes < 0 || !shaPattern.MatchString(record.SHA256) {
-			return errors.New("immutable file record 无效")
+			return nil, errors.New("immutable file record 无效")
 		}
 		seen[record.TargetPath] = true
 		if record.TargetPath != ".claude/skills/steamai/SKILL.md" && !strings.HasPrefix(record.TargetPath, ".steamai-vnext/contracts/") {
-			return errors.New("immutable file record 越出 skill/contracts")
+			return nil, errors.New("immutable file record 越出 skill/contracts")
 		}
 		path := filepath.Join(caseRoot, filepath.FromSlash(record.TargetPath))
 		if err := requirePlainPath(caseRoot, path, false); err != nil {
-			return err
+			return nil, err
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if len(data) != record.Bytes || hashBytes(data) != record.SHA256 {
-			return fmt.Errorf("immutable file %s 漂移", record.TargetPath)
+			return nil, fmt.Errorf("immutable file %s 漂移", record.TargetPath)
+		}
+		if record.TargetPath == caseTemplateRel {
+			caseTemplate = data
 		}
 		if rel, ok := strings.CutPrefix(record.TargetPath, ".steamai-vnext/contracts/"); ok {
 			expectedContracts[rel] = true
@@ -414,20 +431,20 @@ func validateImmutableFiles(caseRoot string, records []PlannedWrite) error {
 	}
 	actualContracts, err := regularFiles(filepath.Join(caseRoot, ".steamai-vnext", "contracts"), nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(actualContracts) != len(expectedContracts) {
-		return errors.New("current contracts 路径集合漂移")
+		return nil, errors.New("current contracts 路径集合漂移")
 	}
 	for _, rel := range actualContracts {
 		if !expectedContracts[rel] {
-			return fmt.Errorf("current contracts 含未声明文件 %s", rel)
+			return nil, fmt.Errorf("current contracts 含未声明文件 %s", rel)
 		}
 	}
 	if !seen[".claude/skills/steamai/SKILL.md"] || !expectedContracts["learning-feedback.md"] {
-		return errors.New("current immutable files 缺少 canonical skill 或 learning contract")
+		return nil, errors.New("current immutable files 缺少 canonical skill 或 learning contract")
 	}
-	return nil
+	return caseTemplate, nil
 }
 
 func cleanRelativePath(path string) (string, error) {

@@ -50,6 +50,7 @@ func TestRepositoryHasOnlyTheNativeWindowsProductShell(t *testing.T) {
 		"internal/steamai/casebootstrap/reparse_other.go":    true,
 		"internal/steamai/casebootstrap/reparse_windows.go":  true,
 		"internal/steamai/casebootstrap/source.go":           true,
+		"internal/steamai/casebootstrap/team_limit.go":       true,
 		"internal/steamai/casebootstrap/types.go":            true,
 		"internal/steamai/evaluation_cli.go":                 true,
 		"internal/steamai/evaluation/reparse_other.go":       true,
@@ -245,7 +246,7 @@ func TestPackManifestV2Semantics(t *testing.T) {
 			}
 		}
 		for _, required := range []string{
-			"ownerPerQuestion: 1", "verifierPerQuestion: 1", "durableTeamLimit: 3-executors-plus-1-reviewer", "requiredToolPermission: true",
+			"ownerPerQuestion: 1", "verifierPerQuestion: 1", "durableTeamLimit: case-local", "requiredToolPermission: true",
 		} {
 			if !strings.Contains(text, required) {
 				t.Errorf("thin pack manifest %s missing %q", rel, required)

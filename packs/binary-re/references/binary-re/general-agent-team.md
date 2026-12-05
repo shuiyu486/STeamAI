@@ -10,7 +10,7 @@
 
 ## 组队与协作边界
 
-- active team 最多 3 名执行成员和 1 名 Reviewer；没有持续独立职责就不创建 durable member。
+- active team 容量以该 case `CLAUDE.md` Case 边界声明的正式成员上限（执行+审查）为准（新项目默认 `4+1`）；没有持续独立职责就不创建 durable member。
 - 每个问题一名 owner、最多一名 verifier；第三人介入前说明缺少的独立能力。
 - 正式成员身份与当前任务属于成员目录 `CLAUDE.md`，会话只提供工作记忆。
 - 普通发现不广播；请求帮助必须定向、可行动、有边界和停止条件。

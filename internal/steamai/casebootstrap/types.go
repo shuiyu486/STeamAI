@@ -37,6 +37,7 @@ type Facts struct {
 	Stop          string        `json:"stop"`
 	Pack          string        `json:"pack"`
 	AuxPack       string        `json:"auxPack,omitempty"`
+	TeamLimit     string        `json:"teamLimit,omitempty"`
 	Members       []MemberFacts `json:"members"`
 }
 
@@ -124,8 +125,7 @@ func DecodeFacts(reader io.Reader) (Facts, error) {
 		}
 		return Facts{}, fmt.Errorf("解析 Fresh facts 结尾: %w", err)
 	}
-	// 只检查顶层两个 pack 选择字段；encoding/json 默认会静默接受重复键，
-	// 包括大小写不同但绑定到同一字段的别名。
+	// 选择 pack 或自定容量不能依赖重复键的最后一个值；大小写别名也算重复。
 	selection := json.NewDecoder(bytes.NewReader(data))
 	if token, err := selection.Token(); err != nil || token != json.Delim('{') {
 		return Facts{}, errors.New("Fresh facts 必须是 JSON object")
@@ -141,12 +141,12 @@ func DecodeFacts(reader io.Reader) (Facts, error) {
 			return Facts{}, err
 		}
 		key := strings.ToLower(token.(string))
-		if key != "pack" && key != "auxpack" {
+		if key != "pack" && key != "auxpack" && key != "teamlimit" {
 			continue
 		}
-		var name string
-		if seen[key] || json.Unmarshal(value, &name) != nil || !packNamePattern.MatchString(name) {
-			return Facts{}, fmt.Errorf("Fresh facts %s 名称无效、显式为空或重复", key)
+		var s string
+		if seen[key] || json.Unmarshal(value, &s) != nil || s == "" || (key != "teamlimit" && !packNamePattern.MatchString(s)) {
+			return Facts{}, fmt.Errorf("Fresh facts %s 无效、显式为空或重复", key)
 		}
 		seen[key] = true
 	}
@@ -173,9 +173,6 @@ func (facts Facts) Validate() error {
 	}
 	if err := validatePackSelection(facts.Pack, facts.AuxPack); err != nil {
 		return err
-	}
-	if len(facts.Members) > 4 {
-		return errors.New("正式成员超过 3 名执行成员加 1 名 Reviewer")
 	}
 	seen := map[string]bool{}
 	executors, reviewers := 0, 0
@@ -206,10 +203,7 @@ func (facts Facts) Validate() error {
 			return fmt.Errorf("Reviewer %s 的 allowedWrites 必须只包含 ../../reviews/ 或 ../../evaluations/attestations/ 下的 exact 文件", member.Name)
 		}
 	}
-	if executors > 3 || reviewers > 1 {
-		return errors.New("正式成员超过 3 名执行成员加 1 名 Reviewer")
-	}
-	return nil
+	return checkTeamLimit(facts.effectiveTeamLimit(), executors, reviewers)
 }
 
 func validatePackSelection(pack, auxPack string) error {

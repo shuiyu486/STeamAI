@@ -7,7 +7,7 @@
 - **Tooling member**：评估工具适用性、输入输出、预算和止损条件，不因工具存在而自动执行。
 - **Reviewer**：只读 artifact/evidence/finding，只写 review；证据不足时把 `needs-evidence` 直接返回原 owner。
 
-通常只需 1–2 名执行成员。每个问题默认一名 owner、最多一名 verifier；没有持续独立职责就用 tactical subagent，不创建 durable member。active durable team 不超过 3 名执行成员和 1 名 Reviewer。
+通常只需 1–2 名执行成员。每个问题默认一名 owner、最多一名 verifier；没有持续独立职责就用 tactical subagent，不创建 durable member。active durable team 不超过该 case `CLAUDE.md` Case 边界声明的正式成员上限（执行+审查）。
 
 ## 协作规则
 

@@ -12,6 +12,7 @@
 - Pack tree：`{{PACK_SNAPSHOT_TREE}}`
 {{AUX_PACK_IDENTITY}}- Common tree：`{{COMMON_SNAPSHOT_TREE}}`
 - Snapshot digest：`{{SNAPSHOT_DIGEST}}`
+- 正式成员上限（执行+审查）：`{{TEAM_LIMIT}}`
 
 Selected pack / Pack tree 始终表示主 pack。case 建立时固定主 pack、可选一个辅助 pack 与完整 `common/**`；辅助存在时由 Auxiliary pack / Auxiliary pack tree 声明。所有 pack/common 指令读取都使用该 case-pinned 目录，不读取 mutable source pack。pack/common tree 是 source identity；Snapshot digest 由 `snapshot.yml` 的排序 file records 重算，覆盖全部已选包与 common 的 repo-relative path、Git mode/blob、bytes 与 SHA-256，并排除 metadata 文件自身。该目录禁止自动覆盖、补装或重导出，但不声称 OS-level ACL。
 
@@ -41,7 +42,7 @@ Commander 默认使用本机 high 档；正式成员按实际任务在 high / st
 |---|---|---|---|
 {{TEAM_ROSTER_ROWS}}
 
-- `active`：已分配当前正式任务，计入 3 名 execution + 1 名 Reviewer 上限；不表示当前存在可见 session。
+- `active`：已分配当前正式任务，计入 Case 边界的正式成员上限（执行+审查）；不表示当前存在可见 session。
 - `completed`：最近正式任务满足退出条件，成员目录保留，不计入 active 上限。
 - `inactive`：被暂停、合并或暂时不需要，成员目录保留，不计入 active 上限。
 
@@ -57,6 +58,7 @@ roster `active` 与 session `unknown` 可以同时成立。未回信不等于已
 
 ## 协作章程
 
+- 正式成员上限（执行+审查）以 Case 边界声明的 `执行数+审查数` 为准（两侧均为非负整数，不加前导零）；旧 roster 图例或成员文件里的框架默认数字不是配置，用户明确的更严约束仍优先。调整须经用户明确同意，且只改 Case 边界这一行，不借此改动队伍、任务或权限。
 - 成员以自己的当前任务为默认优先级。上下文压缩或续聊后，动手前确认交付归谁：Commander 对照交接与相关成员任务，成员核对自己的当前任务。子 agent 每批最多 3 个且不嵌套；旧成员文件里较宽的默认值不再适用，用户或项目更严的限制仍有效。
 - 成员交卷、依赖解除或 Commander 收完一项准备等回报时，对照当前目标与未完交付看还有谁能推进、谁在等谁，不只跟最近发言的人。优先处理一条主线，不等于其他已获准的工作都暂停。某一步在等现场、审查或用户确认，只阻塞依赖它的部分；有独立交付就派给合适的现有成员，没有就说明实际依赖，不凑人数。
 - 分配了任务不等于正在做。成员（含 Reviewer）还在等 Commander 开工、给输入或解除约定的等待时，Commander 核对本项是否已发；确定遗漏且已获准就当轮补上，已发但送达不明不重发。成员回 `ready` 表示已准备好，不是开工回执；已有明确开工消息的正常任务不用再等口令。报进度用本项的具体回报或产物；没有交卷不等于没干，旧进展也不能证明现在还在做。若会影响派工且已有记录分不清，只向可达、非已知忙碌或待批的原成员问一次断点或在等什么，仍不清楚就报未知。

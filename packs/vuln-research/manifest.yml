@@ -39,7 +39,7 @@ teamHints:
   reviewer: on-important-finding-or-delivery
   ownerPerQuestion: 1
   verifierPerQuestion: 1
-  durableTeamLimit: 3-executors-plus-1-reviewer
+  durableTeamLimit: case-local
 
 heavyActions:
   - id: scan

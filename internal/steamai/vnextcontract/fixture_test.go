@@ -25,6 +25,7 @@ func TestTemplatesRenderCompleteCaseFixture(t *testing.T) {
 		"{{AUX_PACK_IDENTITY}}":    "",
 		"{{COMMON_SNAPSHOT_TREE}}": "test-fixture-common-tree",
 		"{{SNAPSHOT_DIGEST}}":      "sha256:" + strings.Repeat("d", 64),
+		"{{TEAM_LIMIT}}":           "4+1",
 		"{{TEAM_ROSTER_ROWS}}":     "| static-analysis | execution | active | members/static-analysis/CLAUDE.md |\n| reviewer | reviewer | active | members/reviewer/CLAUDE.md |",
 	}
 	renderTemplate(t, repo, "vnext/templates/case/CLAUDE.md", filepath.Join(stateRoot, "CLAUDE.md"), replacements)
@@ -173,7 +174,7 @@ func TestNativeCapabilityContractKeepsVisibleSessionDefault(t *testing.T) {
 		"不要求一个外部控制器同步驱动全部窗口",
 		"compare-before-update",
 		"一名 owner 和最多一名 verifier",
-		"超过 3 名 active 执行成员或 1 名 active Reviewer",
+		"超过该 case Case 边界声明的正式成员上限（执行+审查）的创建请求必须拒绝",
 		"needs-evidence",
 		"实际 decision 由证据决定",
 		"不预填 `accepted`",

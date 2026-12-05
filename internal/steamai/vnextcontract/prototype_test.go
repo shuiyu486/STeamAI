@@ -109,7 +109,13 @@ func TestCaseAndMemberTemplatesKeepTeamBounded(t *testing.T) {
 	caseTemplate := readPrototypeFile(t, repo, "vnext/templates/case/CLAUDE.md")
 	memberTemplate := readPrototypeFile(t, repo, "vnext/templates/member/CLAUDE.md")
 	for _, required := range []string{
-		"`active`：已分配当前正式任务，计入 3 名 execution + 1 名 Reviewer 上限",
+		"`active`：已分配当前正式任务，计入 Case 边界的正式成员上限（执行+审查）",
+		"- 正式成员上限（执行+审查）：`{{TEAM_LIMIT}}`",
+		"以 Case 边界声明的 `执行数+审查数` 为准",
+		"两侧均为非负整数，不加前导零",
+		"旧 roster 图例或成员文件里的框架默认数字不是配置",
+		"用户明确的更严约束仍优先",
+		"只改 Case 边界这一行，不借此改动队伍、任务或权限",
 		"每个问题默认一名 owner、最多一名 verifier",
 		"只有 Commander 可以创建 durable member",
 		"预期替换的当前任务和新任务",
@@ -129,6 +135,10 @@ func TestCaseAndMemberTemplatesKeepTeamBounded(t *testing.T) {
 		"不读取 mutable source pack",
 	} {
 		assertContains(t, caseTemplate, required, "case template")
+	}
+	// 上限行必须紧跟 Snapshot digest 行，供 Fresh 渲染与旧项目升级插入共用同一位置契约。
+	if !strings.Contains(strings.ReplaceAll(caseTemplate, "\r\n", "\n"), "- Snapshot digest：`{{SNAPSHOT_DIGEST}}`\n- 正式成员上限（执行+审查）：`{{TEAM_LIMIT}}`") {
+		t.Fatal("case 模板的正式成员上限行必须紧跟 Snapshot digest 行")
 	}
 	for _, required := range []string{
 		"你的身份属于本成员目录，不属于某个 session",

@@ -109,7 +109,7 @@ STEAMAI_VNEXT_PERSISTENT_MULTISESSION_ACCEPTANCE=1 go test -count=1 -run TestLiv
 4. 每个问题保持一名 owner 和最多一名 verifier；owner只向一名verifier请求有界复核，不广播、不增加第二verifier。
 5. `__open-member` 的基础启动兼容下限为支持 `--name` 的 Claude Code 2.1.76；Windows 原生消息验收使用 Claude Code 2.1.248 或更高版本。`__open-member` 启动的 session 带 `--name <member-name>`；Commander/成员先在与目标会话相同的 Claude Code 配置域用 `claude agents --json` 把精确 member cwd 唯一映射到实际 name，再要求该 name 在 `ListAgents` 中恰好可达，只有两边唯一相交才用 `SendMessage` 完成定向协作，并同时核对发送 `success:true` 与接收方 incoming record。inventory 单独不能证明可达，`ListAgents` 单独不能证明成员目录身份，仅出现 tool call 或 `success:false` 均不算送达；跨会话 `SendMessage` 不能冒充 user/direct-session correction，也不能扩大授权。
 6. Reviewer round 1 若为 `needs-evidence` 则返回原 owner；补证后只追加完整 round 2，绑定 current finding/evidence SHA，实际 decision 由证据决定，不预填 `accepted`；若最终为 accepted，再改变承重输入后该 accepted stale。
-7. 超过 3 名 active 执行成员或 1 名 active Reviewer 的创建请求必须拒绝；关闭并恢复active成员窗口，确认目录身份与当前任务延续；completed/inactive成员不自动启动。
+7. 超过该 case Case 边界声明的正式成员上限（执行+审查）的创建请求必须拒绝；关闭并恢复active成员窗口，确认目录身份与当前任务延续；completed/inactive成员不自动启动。
 8. Commander 换班分两条路径验收，均用合成项目，不 `/exit`、不 `/clear`：
    - **主动交接**：在旧会话中给出一个磁盘上没有的决定及理由，另留一个已发起但结果未明的动作。用户只说「交接到新会话」。核对旧 Commander 确认保存前已将决定、断点、负责人和未知结果写入唯一的交接段；若写入失败须报告失败。关闭后在原目录无参新开，新 Commander 不读旧聊天也能说出该决定的理由和下一步，且不重跑未确认动作。
    - **未交接直接关闭**：同样留下只在聊天里的决定，但不让旧会话进行交接。新 Commander 应能从项目说明、成员任务和原始产物接回已保存的工作；交接段缺失或过时，不能声称知道只在聊天里的信息。两种情况下均不改项目身份、不另开同目录写者。模板与机械测试不代表真实模型通过了这两条路径。

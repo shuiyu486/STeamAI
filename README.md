@@ -150,7 +150,7 @@ Binary 路径提供一个显式 IDAPython 定点导出工具，读取已打开�
 - **Commander**：理解目标与授权、按需组队、解决冲突、组织审查、集成交付和发起经验回流。分工看要交付什么，不猜工期。已有团队时，报告、实现、修复等能独立交付的工作优先交给已有负责人，上一项任务结束的成员可以重新派工。例如，Commander 检查集成结果发现缺陷，会把失败现象和验收条件派给执行成员，而不是自己或让自己的子 agent 先改一版。没有团队时，简单问题可以自己解决，不为每个动作组队。
 - **正式成员**：每名成员拥有 `.steamai-vnext/members/<name>/CLAUDE.md`，身份与当前任务属于该目录，不属于 session ID。Commander 通过原生 launcher 打开用户可见、可输入的普通 Claude Code 会话（WezTerm 同窗新标签优先），并以成员名设置原生 session 的可读寻址提示；发送前在同一 Claude Code 配置域中取得 `claude agents --json` 的 exact cwd→name 映射，并与 `ListAgents` 的当前可达 name 唯一相交，不能靠任一单独来源认定成员。
 - **Reviewer**：只读 artifact/evidence/finding/spec/run/candidate/patch，只写 `reviews/` 与任务指定的 exact evaluation attestation，不执行 heavy action或运行 arms。
-- active team 默认最多 3 名执行成员 + 1 名 Reviewer；每个问题一名 owner、最多一名 verifier。
+- 正式成员容量由各 case 的 Case 边界声明为 `执行数+审查数`：新项目有效默认 `4+1`，Fresh 时可经用户明确同意用可选 `teamLimit` 字符串指定（如 `5+2`，两侧均为非负整数，不加前导零）；旧固定项目确认框架升级前仍按原有 `3+1` 执行，pack 建议不作为额度来源。想只把本项目调到例如 5 名执行、1 名审查，对 Commander 说清并经确认后只改 Case 边界那一行；`steamai check` 会显示当前上限。每个问题一名 owner、最多一名 verifier。
 - Claude Code 原生 session 是工作记忆，`ListAgents` / `SendMessage` 是协作通道，原生 logs/attach/resume/respawn 只作观察与恢复。独立 Commander/成员启动会移除继承的 nested/child 会话标记，避免被 Claude Code 当成不保存 transcript 的嵌套会话；不改用户全局配置。Windows 原生跨会话消息 live 验收使用明确支持该能力的 Claude Code 2.1.248 或更高版本，并同时验证发送结果与接收记录。STeamAI 不自建 task/session/message registry、队列或 supervisor。
 - 用户在成员窗口里的直接输入优先；跨会话消息不能冒充用户纠偏、改派正式任务或扩大 case 授权。
 - 同一 case 同时只允许一个 Commander；重复启动会拒绝第二个。

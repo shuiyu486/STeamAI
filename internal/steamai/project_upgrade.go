@@ -46,7 +46,7 @@ func (a *app) checkProject(args []string) error {
 	if aux == "" {
 		aux = "无"
 	}
-	_, err = fmt.Fprintf(a.stdout, "项目框架完整。主包：%s；辅助包：%s\n来源提交（历史锚）：%s\n固定框架来源摘要：%s\n固定包内容摘要：%s\n只检查了本项目文件，没有检查会话或业务程序。要与本机框架比较：steamai upgrade\n", id.Pack, aux, id.Revision, id.SourceDigest, id.PayloadDigest)
+	_, err = fmt.Fprintf(a.stdout, "项目框架完整。主包：%s；辅助包：%s\n正式成员上限（执行+审查）：%s\n来源提交（历史锚）：%s\n固定框架来源摘要：%s\n固定包内容摘要：%s\n只检查了本项目文件，没有检查会话或业务程序。要与本机框架比较：steamai upgrade\n", id.Pack, aux, id.TeamLimit, id.Revision, id.SourceDigest, id.PayloadDigest)
 	return err
 }
 

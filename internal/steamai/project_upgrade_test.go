@@ -32,7 +32,7 @@ func TestCheckProjectNeedsNoInstallationAndNeverLaunches(t *testing.T) {
 	if err := a.run([]string{"check"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"项目框架完整", "fixture-pack", "aux-pack", "sha256:"} {
+	for _, s := range []string{"项目框架完整", "fixture-pack", "aux-pack", "sha256:", "正式成员上限（执行+审查）：4+1"} {
 		if !strings.Contains(out.String(), s) {
 			t.Fatalf("缺少 %s", s)
 		}

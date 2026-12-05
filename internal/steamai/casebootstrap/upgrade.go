@@ -3,7 +3,6 @@ package casebootstrap
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -21,6 +20,7 @@ type upgradePlan struct {
 	changes                []upgradeFile
 	members                []RosterMember
 	id                     string
+	limitChange            string // 仅在本次更新会改变有效容量时显示在确认前。
 	manifestSHA, markerSHA string // 与本次确认绑定的发布后原始字节摘要。
 }
 
@@ -65,9 +65,9 @@ func PreviewUpgrade(git, source, root, physicalID string) (UpgradePreview, error
 		}
 		fmt.Fprintf(&text, "%s  %s\n", action, f.Path)
 	}
-	text.WriteString("只更新框架文件。项目说明保留授权、团队、交接和自定义内容；现有成员任务、业务文件及历史记录不改。旧审查或经验若绑定旧快照，不自动转为新版有效。\n")
+	fmt.Fprintf(&text, "只更新框架文件。项目说明保留授权、团队、交接和自定义内容；现有成员任务、业务文件及历史记录不改。旧审查或经验若绑定旧快照，不自动转为新版有效。%s\n", p.limitChange)
 	return UpgradePreview{
-		Summary: fmt.Sprintf("本机框架有更新：本项目的框架文件新增 %d、替换 %d、移除 %d。业务文件、交接和成员任务保留。", added, replaced, removed),
+		Summary: fmt.Sprintf("本机框架有更新：本项目的框架文件新增 %d、替换 %d、移除 %d。业务文件、交接和成员任务保留。", added, replaced, removed) + p.limitChange,
 		Details: text.String(), Confirmation: p.id,
 	}, nil
 }
@@ -155,21 +155,19 @@ func planUpgrade(git, source, root, physicalID string) (upgradePlan, error) {
 	for _, f := range p.old.ImmutableFiles {
 		before[f.TargetPath] = f.SHA256
 	}
-	var oldTemplate []byte
-	if digest, ok := before[caseTemplateRel]; ok {
-		path := filepath.Join(root, filepath.FromSlash(caseTemplateRel))
-		if err := requirePlainPath(root, path, false); err != nil {
-			return p, ErrTargetDrift
-		}
-		oldTemplate, err = os.ReadFile(path)
-		if err != nil || hashBytes(oldTemplate) != digest {
-			return p, ErrTargetDrift
-		}
-	}
 	marker := checked.marker
-	updated, err := upgradeMarker(marker, oldTemplate, template.Data, p.old, p.next)
+	updated, err := upgradeMarker(marker, checked.template, template.Data, p.old, p.next)
 	if err != nil {
 		return p, err
+	}
+	if !templateHasTeamLimit(checked.template) && templateHasTeamLimit(template.Data) {
+		limit, err := markerTeamLimit(string(updated), template.Data)
+		if err != nil {
+			return p, err
+		}
+		if limit != id.TeamLimit {
+			p.limitChange = fmt.Sprintf("\n本项目正式成员上限（执行+审查）：%s → %s；不会创建或启动成员。", id.TeamLimit, limit)
+		}
 	}
 	before[caseMarkerRel] = hashBytes(marker)
 	writes = append(writes, generatedWrite("snapshot", snapshotRel, manifest), generatedWrite("case", caseMarkerRel, updated))

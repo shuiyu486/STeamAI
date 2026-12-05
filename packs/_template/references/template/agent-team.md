@@ -11,7 +11,7 @@
 
 ## 组队边界
 
-- active team 最多 3 名执行成员和 1 名 Reviewer；没有持续独立职责就不创建 durable member。
+- active team 容量以该 case `CLAUDE.md` Case 边界声明的正式成员上限（执行+审查）为准（新项目默认 `4+1`）；没有持续独立职责就不创建 durable member。
 - 每个问题默认一名 owner、最多一名 verifier；短任务优先 tactical subagent。
 - 成员身份与当前任务属于 `.steamai-vnext/members/<member>/CLAUDE.md`，不属于 session ID。
 - 主任务优先；普通发现不广播，协作消息必须定向、可行动且有停止条件。

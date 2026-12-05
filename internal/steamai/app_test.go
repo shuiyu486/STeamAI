@@ -418,6 +418,49 @@ func TestReopenMemberContinuesWithoutSendingInitialTask(t *testing.T) {
 	assertIndependentSessionEnvironment(t, spec.Env)
 }
 
+func TestOpeningFourthMemberUsesProjectLimit(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	t.Setenv(memberWindowAddressEnv, "")
+	root := t.TempDir()
+	materializeCurrentCaseFixture(t, root, "one", "two", "three", "four")
+	p := &fakePlatform{supported: true}
+	a := testApp(t, p, root, makeFakeExecutable(t, "claude.exe"))
+	for _, args := range [][]string{{"__open-member", "four"}, {"__open-member", "--continue", "four"}} {
+		if err := a.run(args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(p.visible) != 2 {
+		t.Fatalf("成员开窗请求 = %d", len(p.visible))
+	}
+	for _, request := range p.visible {
+		if err := a.run(request.Args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(root, ".steamai-vnext", "CLAUDE.md")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tight := bytes.Replace(data, []byte("正式成员上限（执行+审查）：`4+1`"), []byte("正式成员上限（执行+审查）：`3+1`"), 1)
+	if err := os.WriteFile(path, tight, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.run([]string{"check"}); err == nil || !strings.Contains(err.Error(), "4+0 超过本项目上限 3+1") {
+		t.Fatalf("只读检查未说明哪个项目上限被超过：%v", err)
+	}
+	// 父端新请求与已经拿到命令的 pane 都必须按当前项目的额度重新检查。
+	for _, args := range [][]string{{"__open-member", "four"}, {"__open-member", "--continue", "four"}, p.visible[1].Args} {
+		if err := a.run(args); err == nil {
+			t.Fatalf("超额团队仍可启动 %v", args)
+		}
+	}
+	if len(p.visible) != 2 || len(p.attached) != 2 {
+		t.Fatal("超额后仍发起了窗口或 Claude 调用")
+	}
+}
+
 func TestInvalidModelSettingsStopBeforeMemberTrustOrLaunch(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("LOCALAPPDATA", root)

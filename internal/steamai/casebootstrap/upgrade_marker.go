@@ -31,13 +31,14 @@ type markerSection struct {
 
 // upgradeMarker 在内存中把旧 case 的 .steamai-vnext/CLAUDE.md 推进到新快照身份，不做任何 I/O。
 //
-// 只有两类改动，其余字节（含每行原有换行）原样保留：
+// 只有以下改动，其余字节（含每行原有换行）原样保留：
+//   - 首次采用支持项目容量的新模板时，在顶部元数据区补默认容量；已有显式容量不重设。
 //   - 顶部元数据区里唯一精确等于旧快照值的身份行换成新值：Source revision、Pack tree、Common tree、
 //     Snapshot digest、可选 Auxiliary pack tree。其它位置的同名/同值文本不动；不换包，不做全局替换。
 //   - 调用方传入 immutable 旧模板时，白名单内仍是未改动纯框架的 H2 段整段换成新模板正文：live、旧模板、
 //     新模板各恰好一段同名段，新段没有占位符且与旧段不同，live 该段与旧模板逐字一致（只归一化 CRLF）。
 //     交接段标题起（含其内子标题）之后不再选择任何段；用户改过的段、未知段、带项目事实的
-//     Case 边界与 roster 都不触碰，也不新增 live 没有的段。没有旧模板时只做第一类。
+//     Case 边界与 roster 都不作整段替换，也不新增 live 没有的段。没有旧模板时不替换规则段。
 //
 // 结果必须通过 validateCaseMarkerText(to) 且 roster 与升级前一致；错误信息不含文件内容。
 func upgradeMarker(live, oldTemplate, newTemplate []byte, from, to snapshotMetadata) ([]byte, error) {
@@ -47,7 +48,11 @@ func upgradeMarker(live, oldTemplate, newTemplate []byte, from, to snapshotMetad
 	if from.Pack != to.Pack || from.AuxPack != to.AuxPack {
 		return nil, errors.New("case marker 升级不支持更换 pack")
 	}
-	roster, err := validateCaseMarkerText(string(live), from)
+	oldLimit, err := markerTeamLimit(string(live), oldTemplate)
+	if err != nil {
+		return nil, err
+	}
+	roster, err := validateCaseMarkerText(string(live), from, oldLimit)
 	if err != nil {
 		return nil, errors.New("旧 case marker 与旧快照不符")
 	}
@@ -66,6 +71,15 @@ func upgradeMarker(live, oldTemplate, newTemplate []byte, from, to snapshotMetad
 	if from.AuxPack != "" {
 		identity = append(identity, [3]string{"Auxiliary pack tree", from.AuxPackTree, to.AuxPackTree})
 	}
+	oldSupports, newSupports := templateHasTeamLimit(oldTemplate), templateHasTeamLimit(newTemplate)
+	if oldSupports && !newSupports {
+		return nil, errors.New("新版模板缺少项目的正式成员上限；不降级覆盖")
+	}
+	// 仅在首次迁入容量合同、用户接受这份升级时，在唯一快照行之后补默认值。
+	// 若旧项目在同一位置已有显式设置，保留其值，不用默认值覆盖。
+	insertLimit := !oldSupports && newSupports && !slices.ContainsFunc(region, func(l markerLine) bool {
+		return strings.HasPrefix(strings.TrimSpace(l.text), teamLimitLabel)
+	})
 	for _, field := range identity {
 		index, count := -1, 0
 		for i := range region {
@@ -80,6 +94,9 @@ func upgradeMarker(live, oldTemplate, newTemplate []byte, from, to snapshotMetad
 		lead := len(text) - len(strings.TrimLeftFunc(text, unicode.IsSpace))
 		trail := len(strings.TrimRightFunc(text, unicode.IsSpace))
 		region[index].text = text[:lead] + "- " + field[0] + "：`" + field[2] + "`" + text[trail:]
+		if insertLimit && field[0] == "Snapshot digest" {
+			region[index].text += region[index].nl + teamLimitLine(defaultTeamLimit)
+		}
 	}
 	updates := upgradeableMarkerSections(lines, sections, oldTemplate, newTemplate)
 	var out strings.Builder
@@ -95,7 +112,11 @@ func upgradeMarker(live, oldTemplate, newTemplate []byte, from, to snapshotMetad
 	}
 	writeMarkerLines(&out, lines[next:])
 	upgraded := out.String()
-	after, err := validateCaseMarkerText(upgraded, to)
+	limit, err := markerTeamLimit(upgraded, newTemplate)
+	if err != nil || oldSupports && limit != oldLimit {
+		return nil, errors.New("case marker 升级丢失或改变了项目的正式成员上限")
+	}
+	after, err := validateCaseMarkerText(upgraded, to, limit)
 	if err != nil {
 		return nil, errors.New("升级后的 case marker 无效")
 	}

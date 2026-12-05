@@ -49,6 +49,8 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	// 用户自定义的 Commander 段在升级时保留；续聊也不一定重载 skill。
 	// 在 Fresh 实际分发的共享章程和等待入口分别检查，不能靠在 README 放同一句话通过。
 	for _, route := range []struct{ path, heading, want string }{
+		{".steamai-vnext/CLAUDE.md", "## Case 边界", "- 正式成员上限（执行+审查）：`4+1`"},
+		{".steamai-vnext/CLAUDE.md", "## 协作章程", "旧 roster 图例或成员文件里的框架默认数字不是配置"},
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "在等 Commander 开工"},
 		{".claude/skills/steamai/SKILL.md", "### 等成员回报", "不只看刚回信的人"},
 	} {
@@ -56,7 +58,7 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 		_, section, found := strings.Cut(data, "\n"+route.heading)
 		section, _, _ = strings.Cut(section, "\n## ")
 		if !found || !strings.Contains(section, route.want) {
-			t.Errorf("%s 的 %s 缺少派工核对：%s", route.path, route.heading, route.want)
+			t.Errorf("%s 的 %s 缺少团队合同：%s", route.path, route.heading, route.want)
 		}
 	}
 	roles := []string{"analysis-member.md", "reviewer.md"}

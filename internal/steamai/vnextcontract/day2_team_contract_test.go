@@ -17,7 +17,7 @@ func TestDay2ContractsKeepRosterTaskAndObservationSeparate(t *testing.T) {
 		"`active`：已分配当前正式任务",
 		"`completed`：最近正式任务满足退出条件",
 		"`inactive`：被暂停、合并或暂时不需要",
-		"计入 3 名 execution + 1 名 Reviewer 上限",
+		"计入 Case 边界的正式成员上限（执行+审查）",
 		"不表示当前存在可见 session",
 		"`durable`",
 		"`observed-now`",
@@ -53,6 +53,8 @@ func TestDay2ContractsKeepRosterTaskAndObservationSeparate(t *testing.T) {
 		"未观察到不能写 offline/completed",
 		"状态回答不写入 `status.md`",
 		"## Commander 交接", "/steamai 交接", "不自动退出或开第二个 Commander",
+		"紧跟 Snapshot digest 行",
+		"经用户明确同意只改那一行，随后运行 `steamai check`",
 	} {
 		assertContains(t, skill, required, "canonical day-2 behavior")
 	}
