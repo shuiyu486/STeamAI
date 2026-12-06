@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -134,6 +135,14 @@ func TestCommanderLaunchUsesFreshAndCurrentSkillSources(t *testing.T) {
 			if !strings.Contains(got.Args[3], ".steamai-vnext/CLAUDE.md") || !strings.Contains(got.Args[3], "压缩") {
 				t.Fatalf("Commander 启动或续聊缺少压缩后的项目入口: %v", got.Args)
 			}
+			for _, phrase := range []string{"本会话是 Commander", "交卷或准备等待", "读 .steamai-vnext/CLAUDE.md 的协作章程和交接", "尚未派出的交付", "本项目 .claude/skills/steamai/SKILL.md", "子 agent 按本项目约定使用"} {
+				if !strings.Contains(got.Args[3], phrase) {
+					t.Fatalf("Commander 启动或续聊缺少章程与未完交付导航 %q: %v", phrase, got.Args)
+				}
+			}
+			if strings.Contains(got.Args[3], "本会话是正式成员") {
+				t.Fatalf("Commander 启动混入成员导航: %v", got.Args)
+			}
 			if got.Dir != caseRoot {
 				t.Fatalf("cwd = %s want %s", got.Dir, caseRoot)
 			}
@@ -256,7 +265,7 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 	claude := makeFakeExecutable(t, "claude.exe")
 	p := &fakePlatform{supported: true}
 	a := testApp(t, p, caseRoot, claude)
-	if err := a.run([]string{"__open-member", "static-analysis"}); err != nil {
+	if err := a.run([]string{"__open-member", "--new-session", "static-analysis"}); err != nil {
 		t.Fatal(err)
 	}
 	if len(p.visible) != 1 {
@@ -266,7 +275,7 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 	if got.Dir != caseRoot || filepath.Base(got.Path) != "steamai.exe" {
 		t.Fatalf("member helper path=%q cwd=%q", got.Path, got.Dir)
 	}
-	if !reflect.DeepEqual(got.Args, []string{"__member-session", "--config-dir", "-", "--tier", "standard", "--high", "opus", "--standard", "sonnet", "static-analysis"}) {
+	if !reflect.DeepEqual(got.Args, []string{"__member-session", "--config-dir", "-", "--tier", "standard", "--high", "opus", "--standard", "sonnet", "static-analysis", "--new-session"}) {
 		t.Fatalf("member args = %#v", got.Args)
 	}
 	assertIndependentSessionEnvironment(t, got.Env)
@@ -281,8 +290,11 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 	memberArgs := []string{"--name", "static-analysis", memberInitialPrompt, "--add-dir", caseRoot}
 	assertRoleLaunch(t, p.attached[0].Args, "sonnet", "opus", "sonnet", memberArgs)
 	hint := p.attached[0].Args[3]
-	if !strings.Contains(hint, "压缩") || !strings.Contains(hint, " ./CLAUDE.md ") || !strings.Contains(hint, " ../../CLAUDE.md ") {
+	if !strings.Contains(hint, "本会话是正式成员") || !strings.Contains(hint, "压缩") || !strings.Contains(hint, " ./CLAUDE.md ") || !strings.Contains(hint, " ../../CLAUDE.md ") {
 		t.Fatalf("成员会话缺少压缩后的成员与 case 入口: %s", hint)
+	}
+	if strings.Contains(hint, "本会话是 Commander") || strings.Contains(hint, "读 .steamai-vnext/CLAUDE.md 的协作章程和交接") {
+		t.Fatalf("成员会话混入 Commander 导航: %s", hint)
 	}
 	assertIndependentSessionEnvironment(t, p.attached[0].Env)
 	for _, entry := range p.attached[0].Env {
@@ -298,7 +310,7 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 	if err := a.run([]string{"__open-member", "--model", "opus", "static-analysis"}); err != nil {
 		t.Fatal(err)
 	}
-	if len(p.visible) != 2 || !reflect.DeepEqual(p.visible[1].Args, []string{"__member-session", "--config-dir", configDir, "--tier", "high", "--high", "sonnet", "--standard", "haiku", "static-analysis"}) {
+	if len(p.visible) != 2 || !reflect.DeepEqual(p.visible[1].Args, []string{"__member-session", "--config-dir", configDir, "--tier", "high", "--high", "sonnet", "--standard", "haiku", "static-analysis", "--continue"}) {
 		t.Fatal("旧 skill 的高档请求未使用所选模型与配置域")
 	}
 	assertIndependentSessionEnvironment(t, p.visible[1].Env)
@@ -313,7 +325,7 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 			t.Fatal(err)
 		}
 		spec := p.attached[i+1]
-		assertRoleLaunch(t, spec.Args, want, "sonnet", "haiku", memberArgs)
+		assertRoleLaunch(t, spec.Args, want, "sonnet", "haiku", []string{"--name", "static-analysis", "--system-prompt-snapshot", "off", "--continue", "--add-dir", caseRoot})
 		if !strings.Contains(strings.Join(spec.Env, "\n"), "CLAUDE_CONFIG_DIR="+configDir) {
 			t.Fatal("pane 内 Claude 未保留所选配置域")
 		}
@@ -327,6 +339,7 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 		{"__member-session", "--config-dir", "-", "--tier", "standard", "--high", "sonnet", "--standard", "--debug", "static-analysis"},
 		{"__member-session", "--config-dir", "-", "--tier", "high", "--high", "sonnet", "--standard", "haiku", "../escape"},
 		{"__member-session", "--config-dir", "-", "--tier", "high", "--high", "sonnet", "--standard", "haiku", "static-analysis", "--trust-workspace"},
+		{"__member-session", "--config-dir", "-", "--tier", "high", "--high", "sonnet", "--standard", "haiku", "static-analysis", "--continue", "--new-session"},
 	} {
 		if err := a.run(args); err == nil {
 			t.Fatalf("invalid pane helper accepted: %v", args)
@@ -381,6 +394,42 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 	}
 }
 
+// 本次故障来自 Commander 对已有成员重复使用普通开窗命令（含工作区信任），
+// 不是用户显式换班；测试一直走到 pane 内真正传给 Claude 的参数，而不只检查开窗回执。
+func TestOrdinaryMemberReopenNeverReplaysFirstTask(t *testing.T) {
+	t.Setenv(memberWindowAddressEnv, memberWindowWeztermMux)
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	config := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", config)
+	if err := os.WriteFile(filepath.Join(config, ".claude.json"), []byte(`{"projects":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root, _ := prepareTrustedMemberCase(t, "worker")
+	p := &fakePlatform{supported: true}
+	a := testApp(t, p, root, makeFakeExecutable(t, "claude.exe"))
+	for _, flags := range [][]string{{}, {"--trust-workspace"}} {
+		args := append([]string{"__open-member", "--tier", "standard", "worker"}, flags...)
+		if err := a.run(args); err != nil {
+			t.Fatal(err)
+		}
+		helper := p.visible[len(p.visible)-1]
+		if err := a.run(helper.Args); err != nil {
+			t.Fatal(err)
+		}
+		got := p.attached[len(p.attached)-1]
+		if got.Dir != filepath.Join(root, ".steamai-vnext", "members", "worker") || !slices.Contains(got.Args, "--continue") || slices.Contains(got.Args, memberInitialPrompt) {
+			t.Fatalf("普通重开把旧成员当成首次启动: %q", got.Args)
+		}
+	}
+	// 尚在运行的旧父启动器可能没有给标签内的 helper 传模式。
+	if err := a.run([]string{"__member-session", "--config-dir", config, "--tier", "standard", "--high", "sonnet", "--standard", "sonnet", "worker"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.attached[len(p.attached)-1].Args; !slices.Contains(got, "--continue") || slices.Contains(got, memberInitialPrompt) {
+		t.Fatalf("无模式的旧标签请求误发首次任务: %q", got)
+	}
+}
+
 func TestReopenMemberContinuesWithoutSendingInitialTask(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	t.Setenv("ANTHROPIC_MODEL", "configured-model")
@@ -425,7 +474,7 @@ func TestOpeningFourthMemberUsesProjectLimit(t *testing.T) {
 	materializeCurrentCaseFixture(t, root, "one", "two", "three", "four")
 	p := &fakePlatform{supported: true}
 	a := testApp(t, p, root, makeFakeExecutable(t, "claude.exe"))
-	for _, args := range [][]string{{"__open-member", "four"}, {"__open-member", "--continue", "four"}} {
+	for _, args := range [][]string{{"__open-member", "--new-session", "four"}, {"__open-member", "four"}} {
 		if err := a.run(args); err != nil {
 			t.Fatal(err)
 		}
@@ -515,6 +564,7 @@ func TestMemberLaunchOptions(t *testing.T) {
 		{"--model"}, {"--model", "opus"}, {"--model", "unknown", "worker"},
 		{"--model", "opus", "--model", "sonnet", "worker"},
 		{"--trust-workspace", "--trust-workspace", "worker"}, {"worker", "--continue", "--continue"},
+		{"--continue", "worker", "--new-session"}, {"--new-session", "--continue", "worker"}, {"worker", "--new-session", "--new-session"},
 		{"--unknown", "worker"}, {"worker", "second"}, {"--model", "--trust-workspace", "worker"},
 	} {
 		if _, err := memberLaunchOptions(args); err == nil {

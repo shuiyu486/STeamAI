@@ -16,7 +16,7 @@ active durable team 的容量以本 case `CLAUDE.md` Case 边界声明的正式�
 - Commander 默认使用本机 high 档；架构取舍、复杂推理、跨成员统筹和关键结论审查也优先该档。
 - 目标明确的实现、资料检索、测试整理与其它低推理负担工作默认使用 standard 档。按当前任务难度选择，不把角色名称永久绑定到某一档。
 - 两档绑定的 Claude Code 模型别名（`opus` / `sonnet` / `haiku`）由本机 `steamai models` 查看或配置（`%LOCALAPPDATA%\STeamAI\models.json`，允许同档；无文件默认 high=opus、standard=sonnet，可用显式命令恢复）。别名仍按用户的 `ANTHROPIC_DEFAULT_OPUS_MODEL` / `ANTHROPIC_DEFAULT_SONNET_MODEL` 等配置解析为实际模型；STeamAI 不重映射这些变量、不修改全局模型配置、不写死供应商模型 ID，也不影响本机其它普通 Claude 会话或旧 case 的固定 snapshot。配置只对新启动的 STeamAI 会话生效，已有会话不强切；高/常规是选档不是计费硬上限。
-- Commander 在启动正式成员前自主选择档位，调用 `steamai __open-member [--continue] [--trust-workspace] [--tier high|standard] <member-name>`；未指定档位时默认 standard。旧会话已退出、要恢复原聊天时才用 `--continue`；首次启动或明确换干净对话都不带它。旧固定 case 文本中的 `--model opus` / `--model sonnet` 表示历史的 high / standard 角色意图，解析到当前本机档位，不绕过用户的新选择。
+- Commander 在启动正式成员前自主选择档位，调用 `steamai __open-member [--continue|--new-session] [--trust-workspace] [--tier high|standard] <member-name>`；未指定档位时默认 standard。不带模式开关或带 `--continue` 都是在该成员目录、原配置域接回最近一段原生聊天，不重发首次任务；只有 Commander 亲自确认该成员首次创建尚未启动，或用户明确要干净会话（先确认旧写者退出），才带 `--new-session` 新开。原生接不回旧历史时如实报告，不因失败自动新开或改派。旧固定 case 文本中的 `--model opus` / `--model sonnet` 表示历史的 high / standard 角色意图，解析到当前本机档位，不绕过用户的新选择。
 - 成员发现当前任务需要更高推理能力时，说明具体原因并请求调整；已有会话由用户用 Claude Code 原生模型菜单的仅本会话选项切换，不保存为全局默认，不能悄悄另起同目录可写会话。已有用户模型选择、预算或服务限制优先，不因失败无界升级或重试。
 - Commander、执行成员和 Reviewer 都鼓励把本职内的批量筛选和可独立验证的短任务交给 standard 档 tactical subagent；由负责人保留判断、关键证据与整合，复杂反驳可显式选 high 档。派发时在原生 Agent(model=...) 显式传已解析的别名，不把 `high` / `standard` 当 Claude 模型名。每位负责人每批最多 3 个且不嵌套，具体边界见 `subagents.md`。
 - 这是日常产品角色策略；维护/live 验收仍按 `vnext/acceptance.md` 显式冻结模型与预算，不把日常 high 档默认当成所有付费测试授权。请求档位与服务实际响应模型分别核对，不凭角色自报判断已生效。

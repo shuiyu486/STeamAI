@@ -305,6 +305,9 @@ func decodeMemberWindowRequest(conn io.Reader) (memberWindowRequest, error) {
 	if request.CaseID == "" || request.Name == "" || request.Tier == "" {
 		return memberWindowRequest{}, errors.New("成员窗口请求无效: 缺少项目、成员名或档位")
 	}
+	if request.Continue && request.NewSession {
+		return memberWindowRequest{}, errors.New("续聊与新会话选项互斥")
+	}
 	return request, nil
 }
 

@@ -37,7 +37,7 @@ var (
 const (
 	memberInitialPrompt = "读取当前目录 CLAUDE.md 与父级 case 规则，开始执行当前正式任务。"
 	// 只指向该项目自己的文件，不把某一版分工规则或批量上限写进启动器。
-	commanderRoleHint = "本会话是 Commander。项目建成后，接班、续聊或上下文压缩后动手前，按 .steamai-vnext/CLAUDE.md 的分工和交接核对当前负责人，子 agent 按本项目约定使用。"
+	commanderRoleHint = "本会话是 Commander。项目建成后，接班、续聊、压缩、成员交卷或准备等待时，读 .steamai-vnext/CLAUDE.md 的协作章程和交接，对照总目标核对负责人和那些尚未派出的交付；派工细则见本项目 .claude/skills/steamai/SKILL.md，子 agent 按本项目约定使用。"
 	memberRoleHint    = "本会话是正式成员。上下文压缩或续聊后动手前，按 ./CLAUDE.md 核对当前任务，并按 ../../CLAUDE.md 的协作章程核对本项目的子 agent 约定。"
 )
 
@@ -56,10 +56,11 @@ const (
 
 // 窗口请求只指向本项目一个已有成员；命令、目录、Claude 配置域和信任选项均不能由请求指定。
 type memberWindowRequest struct {
-	CaseID   string `json:"caseId"`
-	Name     string `json:"name"`
-	Tier     string `json:"tier"`
-	Continue bool   `json:"continue,omitempty"`
+	CaseID     string `json:"caseId"`
+	Name       string `json:"name"`
+	Tier       string `json:"tier"`
+	Continue   bool   `json:"continue,omitempty"` // 普通重开也显式发送，已运行的旧启动器同样能接回原聊天。
+	NewSession bool   `json:"newSession,omitempty"`
 }
 
 type processSpec struct {
@@ -240,7 +241,7 @@ func (a *app) run(args []string) error {
 		if err := a.openMember(opts); err != nil {
 			return err
 		}
-		if opts.continueLast {
+		if !opts.newSession {
 			fmt.Fprintf(a.stdout, "已请求在成员 %s 的原目录续聊；开窗不代表找到了旧对话。请先核对原断点，不要重发首次任务或结果未知的操作。\n", opts.name)
 		}
 		return nil
@@ -475,22 +476,23 @@ func (tiers modelTiers) claudeArgs(tier, roleHint string) []string {
 type memberLaunch struct {
 	name, tier     string
 	trustWorkspace bool
-	continueLast   bool
+	newSession     bool
 }
 
 func memberLaunchOptions(args []string) (memberLaunch, error) {
 	opts := memberLaunch{tier: tierStandard}
-	seenTier := false
+	seenTier, seenMode := false, false
 	invalid := func() (memberLaunch, error) {
-		return memberLaunch{}, errors.New("内部成员启动参数无效：__open-member [--continue] [--trust-workspace] [--tier high|standard] <member-name>")
+		return memberLaunch{}, errors.New("内部成员启动参数无效：__open-member [--continue|--new-session] [--trust-workspace] [--tier high|standard] <member-name>")
 	}
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
-		case "--continue":
-			if opts.continueLast {
+		case "--continue", "--new-session":
+			if seenMode {
 				return invalid()
 			}
-			opts.continueLast = true
+			seenMode = true
+			opts.newSession = args[i] == "--new-session"
 		case "--trust-workspace":
 			if opts.trustWorkspace {
 				return invalid()
@@ -541,7 +543,7 @@ func (a *app) openMember(opts memberLaunch) error {
 			return fmt.Errorf("自动信任成员工作区失败: %w", err)
 		}
 	}
-	req := memberWindowRequest{Name: opts.name, Tier: opts.tier, Continue: opts.continueLast}
+	req := memberWindowRequest{Name: opts.name, Tier: opts.tier, Continue: !opts.newSession, NewSession: opts.newSession}
 	if address := os.Getenv(memberWindowAddressEnv); address != "" && address != memberWindowWeztermMux {
 		req.CaseID, err = a.platform.CaseIdentity(caseRoot)
 		if err != nil {
@@ -594,7 +596,9 @@ func (a *app) launchValidatedMember(caseRoot string, member processSpec, req mem
 		}
 	}
 	args := []string{"__member-session", "--config-dir", configDir, "--tier", req.Tier, "--high", tiers.High, "--standard", tiers.Standard, req.Name}
-	if req.Continue {
+	if req.NewSession {
+		args = append(args, "--new-session")
+	} else {
 		args = append(args, "--continue")
 	}
 	return a.platform.OpenVisible(processSpec{
@@ -608,8 +612,9 @@ func (a *app) launchValidatedMember(caseRoot string, member processSpec, req mem
 // WezTerm tab 从 server 继承环境；在 pane 内重新清洗，避免正式会话被判为嵌套。
 // 此内部入口只启动已校验的成员，不接受任意命令或环境变量载荷。
 func (a *app) memberSession(args []string) error {
-	continueLast := len(args) == 10 && args[9] == "--continue"
-	if (len(args) != 9 && !continueLast) || args[0] != "--config-dir" || (args[1] != "-" && !filepath.IsAbs(args[1])) ||
+	// 旧窗口入口没有模式参数时同样按重开处理，只有明确的新会话才能发送首次任务。
+	newSession := len(args) == 10 && args[9] == "--new-session"
+	if (len(args) != 9 && !(len(args) == 10 && (newSession || args[9] == "--continue"))) || args[0] != "--config-dir" || (args[1] != "-" && !filepath.IsAbs(args[1])) ||
 		args[2] != "--tier" || (args[3] != tierHigh && args[3] != tierStandard) ||
 		args[4] != "--high" || !validModelAlias(args[5]) || args[6] != "--standard" || !validModelAlias(args[7]) {
 		return errors.New("内部成员会话参数无效")
@@ -621,10 +626,10 @@ func (a *app) memberSession(args []string) error {
 	}
 	tiers := modelTiers{High: args[5], Standard: args[7]}
 	spec.Args = append(tiers.claudeArgs(args[3], memberRoleHint), "--name", args[8])
-	if continueLast {
-		spec.Args = append(spec.Args, "--system-prompt-snapshot", "off", "--continue")
-	} else {
+	if newSession {
 		spec.Args = append(spec.Args, memberInitialPrompt)
+	} else {
+		spec.Args = append(spec.Args, "--system-prompt-snapshot", "off", "--continue")
 	}
 	spec.Args = append(spec.Args, "--add-dir", caseRoot)
 	spec.Env = withoutEnvironment(spec.Env, "CLAUDE_CONFIG_DIR")

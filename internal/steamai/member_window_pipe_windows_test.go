@@ -82,9 +82,9 @@ func TestMemberWindowPipeDeliversOneRequestPerConnection(t *testing.T) {
 	if !memberWindowAddressPattern.MatchString(address) || !strings.HasPrefix(address, memberWindowPipePrefix) {
 		t.Fatalf("入口地址 %q 不是本机固定前缀下的随机管道名", address)
 	}
-	for _, resume := range []bool{false, true} {
+	for _, mode := range []string{"", "--continue", "--new-session"} {
 		want := memberWindowFixture
-		want.Continue = resume
+		want.Continue, want.NewSession = mode == "--continue", mode == "--new-session"
 		if err := requestMemberWindow(address, want); err != nil {
 			t.Fatal(err)
 		}
@@ -131,6 +131,7 @@ func TestMemberWindowPipeRejectsRequestsOutsideTheContract(t *testing.T) {
 		{"configDir", head + `,"configDir":"C:\\other"}`, "configDir"},
 		{"外部会话", head + `,"sessionId":"other"}`, "unknown field"},
 		{"续聊选项不是布尔值", head + `,"continue":"other"}`, "bool"},
+		{"模式冲突", head + `,"continue":true,"newSession":true}`, "互斥"},
 		{"命令", head + `,"exe":"placeholder.exe","args":["--flag"]}`, "unknown field"},
 		{"环境", head + `,"env":["X=1"]}`, "unknown field"},
 		{"不是对象", `["static-analysis"]`, ""},

@@ -24,9 +24,9 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	oldRoot := newCaseRoot(t)
 	preview, identity := applyFresh(t, oldRoot)
 	for target, texts := range map[string][]string{
-		".claude/skills/steamai/SKILL.md":                                  {"当前任务内的方法调整不是正式改派", "notify_when_idle", "交接段和内部记录也受这个限制", "当轮分别派工，不等整批收齐", "steamai __open-member --continue --tier high|standard <member-name>", "在原目录新开同一成员（不带 `--continue`）"},
-		".steamai-vnext/CLAUDE.md":                                         {"任务说明预期结果而非固定研究步骤", "项目根的 exact cwd", "解除阻塞不是项目完成", "交接段、索引和验收记录都不例外", "不等于全队都要等", "每项未完交付的负责人和下一步", "旧成员文件里较宽的默认值不再适用", "__open-member --continue"},
-		".steamai-vnext/pack-snapshot/common/policies/agent-team.md":       {"不改正在送审的版本", "没有独立交付就不拆", "自己开子 agent 代做整单不算派给正式成员", "首次启动或明确换干净对话都不带它"},
+		".claude/skills/steamai/SKILL.md":                                  {"当前任务内的方法调整不是正式改派", "notify_when_idle", "交接段和内部记录也受这个限制", "当轮分别派工，不等整批收齐", "steamai __open-member --new-session --trust-workspace --tier high|standard <member-name>", "steamai __open-member --continue --tier high|standard <member-name>", "不带模式开关的普通重开（包括带 `--trust-workspace` 的）同样是恢复", "在原目录显式 `--new-session` 新开同一成员"},
+		".steamai-vnext/CLAUDE.md":                                         {"任务说明预期结果而非固定研究步骤", "项目根的 exact cwd", "解除阻塞不是项目完成", "交接段、索引和验收记录都不例外", "每项未完交付的负责人和下一步", "暂未派出的也留一笔", "旧成员文件里较宽的默认值不再适用", "默认或 `--continue` 都是接回最近一段", "显式 `--new-session` 开新对话"},
+		".steamai-vnext/pack-snapshot/common/policies/agent-team.md":       {"不改正在送审的版本", "没有独立交付就不拆", "自己开子 agent 代做整单不算派给正式成员", "才带 `--new-session` 新开", "不因失败自动新开或改派"},
 		".steamai-vnext/pack-snapshot/common/policies/verification.md":     {"最早能证实的差异", "接收者实际拿到的版本"},
 		".steamai-vnext/pack-snapshot/common/policies/write-boundaries.md": {"只准写列出的文件", "不另写记录"},
 		".steamai-vnext/contracts/learning-feedback.md":                    {"独立的脱敏变体", "不算真实后续 case 的 V4"},
@@ -42,17 +42,49 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	}
 	// 压缩后可能只留 skill 的开头；关键分工入口不能藏在后面的首次分发细节里。
 	skill := string(writeForTarget(t, preview, ".claude/skills/steamai/SKILL.md").Data)
-	opening, _, found := strings.Cut(skill, "\n## ")
+	opening, sections, found := strings.Cut(skill, "\n## ")
 	if !found || !strings.Contains(opening, "先派给正式成员") || !strings.Contains(opening, "每批最多 3 个且不嵌套") {
 		t.Fatal("Fresh skill 开头缺少正式派工与短任务边界")
 	}
-	// 用户自定义的 Commander 段在升级时保留；续聊也不一定重载 skill。
+	// 不调用 skill 时，原生列表只展示 description；正文里提到并不能覆盖这个入口。
+	_, desc, _ := strings.Cut(opening, "\ndescription: ")
+	desc, _, _ = strings.Cut(desc, "\n")
+	for _, want := range []string{"Commander", "交卷", "尚未派出", "先派", "只交接时"} {
+		if !strings.Contains(desc, want) {
+			t.Errorf("原生 skill 简介缺少日常派工入口：%s", want)
+		}
+	}
+	// 用户自定义的 Commander 段不会被升级覆盖，续聊也不重发 /steamai。
+	// 从两条实际阅读入口检查派工与等待边界，不用 README 中的同义句替代。
+	daily, ok := strings.CutPrefix(sections, "已有项目怎么推进\n")
+	if !ok {
+		t.Fatal("Fresh skill 首节不是已有项目的日常分工入口")
+	}
+	daily, _, _ = strings.Cut(daily, "\n## ")
+	marker := string(writeForTarget(t, preview, ".steamai-vnext/CLAUDE.md").Data)
+	_, charter, ok := strings.Cut(marker, "\n## 协作章程\n")
+	if !ok {
+		t.Fatal("项目说明缺少可升级的协作章程")
+	}
+	first, _, _ := strings.Cut(strings.TrimSpace(charter), "\n")
+	for _, route := range []struct{ name, text string }{{"skill 首节", daily}, {"章程首条", first}} {
+		for _, want := range []string{"尚未派出", "当轮分别派", "冻结输入", "独占资源", "暂停范围和恢复条件", "只核对，不派工或催办"} {
+			if !strings.Contains(route.text, want) {
+				t.Errorf("%s 缺少派工或等待的判据：%s", route.name, want)
+			}
+		}
+	}
 	// 在 Fresh 实际分发的共享章程和等待入口分别检查，不能靠在 README 放同一句话通过。
 	for _, route := range []struct{ path, heading, want string }{
 		{".steamai-vnext/CLAUDE.md", "## Case 边界", "- 正式成员上限（执行+审查）：`4+1`"},
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "旧 roster 图例或成员文件里的框架默认数字不是配置"},
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "在等 Commander 开工"},
+		{".steamai-vnext/CLAUDE.md", "## 协作章程", "`.claude/skills/steamai/SKILL.md` 的「等成员回报」"},
+		// 会话模式语义钉在升级整段替换白名单内的协作章程段：真正的老项目经 -c → Y 也能拿到这段。
+		{".steamai-vnext/CLAUDE.md", "## 协作章程", "普通重开（默认或 `--continue`）接回该成员目录、原配置域内最近一段原生聊天，不重发首次任务"},
+		{".steamai-vnext/CLAUDE.md", "## 协作章程", "才显式 `--new-session` 新开"},
 		{".claude/skills/steamai/SKILL.md", "### 等成员回报", "不只看刚回信的人"},
+		{".claude/skills/steamai/SKILL.md", "### 等成员回报", "不是等用户复工"},
 	} {
 		data := string(writeForTarget(t, preview, route.path).Data)
 		_, section, found := strings.Cut(data, "\n"+route.heading)
