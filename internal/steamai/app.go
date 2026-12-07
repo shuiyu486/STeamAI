@@ -35,10 +35,10 @@ var (
 )
 
 const (
-	memberInitialPrompt = "读取当前目录 CLAUDE.md 与父级 case 规则，开始执行当前正式任务。"
+	memberInitialPrompt = "读取当前目录 CLAUDE.md 与父级 case 规则；有交接先核对并回报接手断点，按原任务的下一步或暂停条件办理。"
 	// 只指向该项目自己的文件，不把某一版分工规则或批量上限写进启动器。
-	commanderRoleHint = "本会话是 Commander。项目建成后，接班、续聊、压缩、成员交卷或准备等待时，读 .steamai-vnext/CLAUDE.md 的协作章程和交接，对照总目标核对负责人和那些尚未派出的交付；派工细则见本项目 .claude/skills/steamai/SKILL.md，子 agent 按本项目约定使用。"
-	memberRoleHint    = "本会话是正式成员。上下文压缩或续聊后动手前，按 ./CLAUDE.md 核对当前任务，并按 ../../CLAUDE.md 的协作章程核对本项目的子 agent 约定。"
+	commanderRoleHint = "本会话是 Commander。项目建成后，接班、续聊、压缩、成员交卷或准备等待，或与单一成员或用户就同一处连续多轮、答完一轮时，读 .steamai-vnext/CLAUDE.md 的协作章程和交接，对照总目标核对负责人和那些尚未派出的交付；派工、开发前的复用判断见本项目 .claude/skills/steamai/SKILL.md，子 agent 按本项目约定使用。"
+	memberRoleHint    = "本会话是正式成员。上下文压缩或续聊后动手前，按 ./CLAUDE.md 核对当前任务，子 agent 约定见 ../../CLAUDE.md 的协作章程。新做功能前的复用判断见 ../../pack-snapshot/common/policies/agent-team.md。"
 )
 
 type caseState uint8
@@ -71,6 +71,7 @@ type processSpec struct {
 	// 只有直属 Commander 获得不可继承的锁副本。
 	CommanderLock    uintptr
 	OpenMemberWindow func(memberWindowRequest) error
+	FormalMember     bool // 仅本次正式成员的启动器接收换班回执。
 }
 
 type commanderLease struct {
@@ -245,6 +246,21 @@ func (a *app) run(args []string) error {
 			fmt.Fprintf(a.stdout, "已请求在成员 %s 的原目录续聊；开窗不代表找到了旧对话。请先核对原断点，不要重发首次任务或结果未知的操作。\n", opts.name)
 		}
 		return nil
+	case "__handoff-ready":
+		if len(args) != 1 {
+			return errors.New("交接回执只从旧成员自己的目录取得，不接受目标参数")
+		}
+		dir, err := a.cwd()
+		if err != nil {
+			return err
+		}
+		receipt, err := prepareMemberHandoff(dir)
+		if err == nil {
+			fmt.Fprintln(a.stdout, receipt)
+		}
+		return err
+	case "__handoff-member":
+		return a.handoffMember(args[1:])
 	case "__member-session":
 		return a.memberSession(args[1:])
 	default:
@@ -554,6 +570,53 @@ func (a *app) openMember(opts memberLaunch) error {
 	return a.launchValidatedMember(caseRoot, member, req, tiers, os.Getenv("CLAUDE_CONFIG_DIR"))
 }
 
+// 只接受已停笔的那一次旧会话的回执；关旧失败或结果不明时绝不开新写者。
+func (a *app) handoffMember(args []string) error {
+	if len(args) < 3 || args[0] != "--ready" || !validHandoffReceipt(args[1]) || (len(args) != 3 && !(len(args) == 5 && args[2] == "--tier")) {
+		return errors.New("内部换班用法：__handoff-member --ready <旧成员回执> [--tier high|standard] <成员>")
+	}
+	name := args[len(args)-1]
+	tier := tierStandard
+	if len(args) == 5 {
+		tier = args[3]
+	}
+	if tier != tierHigh && tier != tierStandard {
+		return errors.New("换班档位无效，旧会话未关闭")
+	}
+	root, err := a.projectRoot()
+	if err != nil {
+		return err
+	}
+	member, err := a.memberProcessAt(root, name)
+	if err != nil {
+		return err
+	}
+	tiers, err := a.configuredModelTiers()
+	if err != nil {
+		return err
+	}
+	if err := retireMemberForHandoff(root, name, args[1]); err != nil {
+		return err
+	}
+	if err := a.launchValidatedMember(root, member, memberWindowRequest{Name: name, Tier: tier, NewSession: true}, tiers, os.Getenv("CLAUDE_CONFIG_DIR")); err != nil {
+		return fmt.Errorf("旧成员已退出，新标签未确认打开；先核对现状，不要重放换班：%w", err)
+	}
+	fmt.Fprintf(a.stdout, "成员 %s 的旧会话已退出，已请求新标签；核对新会话接手断点后再报换班完成。\n", name)
+	return nil
+}
+
+func validHandoffReceipt(value string) bool {
+	if len(value) != 40 {
+		return false
+	}
+	for _, c := range value {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
 // 非 mux 成员窗口由自己的 STeamAI 启动器创建：只接受此项目该成员，不接受任意命令或动作授权。
 func (a *app) memberWindowOpener(root, id, configDir string) func(memberWindowRequest) error {
 	return func(r memberWindowRequest) error {
@@ -641,6 +704,7 @@ func (a *app) memberSession(args []string) error {
 		return err
 	}
 	spec.OpenMemberWindow = a.memberWindowOpener(caseRoot, id, args[1])
+	spec.FormalMember = true
 	return a.platform.RunAttached(spec, a.stdin, a.stdout, a.stderr)
 }
 

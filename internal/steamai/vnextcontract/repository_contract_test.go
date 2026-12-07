@@ -38,6 +38,7 @@ func TestRepositoryHasOnlyTheNativeWindowsProductShell(t *testing.T) {
 		"internal/steamai/platform_windows.go":               true,
 		"internal/steamai/platform_wezterm_windows.go":       true,
 		"internal/steamai/member_window_pipe_windows.go":     true,
+		"internal/steamai/member_handoff_windows.go":         true,
 		"internal/steamai/release_manifest.go":               true,
 		"internal/steamai/setup.go":                          true,
 		"internal/steamai/update.go":                         true,

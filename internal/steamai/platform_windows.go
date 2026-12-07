@@ -646,7 +646,23 @@ func (nativePlatform) RunAttached(spec processSpec, stdin io.Reader, stdout, std
 	if spec.Env == nil {
 		spec.Env = os.Environ()
 	}
-	spec.Env = withoutEnvironment(spec.Env, memberWindowAddressEnv)
+	spec.Env = withoutEnvironment(spec.Env, memberWindowAddressEnv, memberHandoffEnv)
+	var handoff memberHandoff
+	pane, socket := sessionEnvValue(spec.Env, weztermPaneEnv), sessionEnvValue(spec.Env, weztermSocketEnv)
+	if spec.FormalMember && pane != "" && socket != "" {
+		// mux server 的配置域可能不同；入口必须绑定实际传给该成员的环境。
+		slot, err := memberHandoffKey(spec.Dir, sessionEnvValue(spec.Env, "CLAUDE_CONFIG_DIR"), socket)
+		if err != nil {
+			return err
+		}
+		var closeHandoff func()
+		handoff, closeHandoff, err = newMemberHandoff(slot, pane)
+		if err != nil {
+			return err
+		}
+		defer closeHandoff()
+		spec.Env = append(spec.Env, memberHandoffEnv+"="+handoff.receipt)
+	}
 	// 已有 mux 由 WezTerm server 独立建 pane；其它情况只让本启动器代开经过校验的成员窗口。
 	if spec.OpenMemberWindow != nil {
 		route := memberWindowWeztermMux
@@ -682,7 +698,17 @@ func (nativePlatform) RunAttached(spec processSpec, stdin io.Reader, stdout, std
 	if previous, _, callErr := procResumeThread.Call(uintptr(thread)); previous == 0xffffffff {
 		return fmt.Errorf("恢复会话运行: %w", callErr)
 	}
-	if _, err := syscall.WaitForSingleObject(process, syscall.INFINITE); err != nil {
+	if handoff.retire != 0 {
+		handles := [...]syscall.Handle{process, handoff.retire}
+		state, _, callErr := procMemberWindowWaitForMultiple.Call(2, uintptr(unsafe.Pointer(&handles[0])), 0, uintptr(syscall.INFINITE))
+		switch state {
+		case syscall.WAIT_OBJECT_0 + 1:
+			return nil // 本次旧成员已停笔并确认换班；按原退出路径仅关闭自己的 Job，正常退出该标签。
+		case syscall.WAIT_OBJECT_0:
+		default:
+			return fmt.Errorf("等待成员退出: %w", callErr)
+		}
+	} else if _, err := syscall.WaitForSingleObject(process, syscall.INFINITE); err != nil {
 		return err
 	}
 	var code uint32

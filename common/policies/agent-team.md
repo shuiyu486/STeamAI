@@ -16,7 +16,7 @@ active durable team 的容量以本 case `CLAUDE.md` Case 边界声明的正式�
 - Commander 默认使用本机 high 档；架构取舍、复杂推理、跨成员统筹和关键结论审查也优先该档。
 - 目标明确的实现、资料检索、测试整理与其它低推理负担工作默认使用 standard 档。按当前任务难度选择，不把角色名称永久绑定到某一档。
 - 两档绑定的 Claude Code 模型别名（`opus` / `sonnet` / `haiku`）由本机 `steamai models` 查看或配置（`%LOCALAPPDATA%\STeamAI\models.json`，允许同档；无文件默认 high=opus、standard=sonnet，可用显式命令恢复）。别名仍按用户的 `ANTHROPIC_DEFAULT_OPUS_MODEL` / `ANTHROPIC_DEFAULT_SONNET_MODEL` 等配置解析为实际模型；STeamAI 不重映射这些变量、不修改全局模型配置、不写死供应商模型 ID，也不影响本机其它普通 Claude 会话或旧 case 的固定 snapshot。配置只对新启动的 STeamAI 会话生效，已有会话不强切；高/常规是选档不是计费硬上限。
-- Commander 在启动正式成员前自主选择档位，调用 `steamai __open-member [--continue|--new-session] [--trust-workspace] [--tier high|standard] <member-name>`；未指定档位时默认 standard。不带模式开关或带 `--continue` 都是在该成员目录、原配置域接回最近一段原生聊天，不重发首次任务；只有 Commander 亲自确认该成员首次创建尚未启动，或用户明确要干净会话（先确认旧写者退出），才带 `--new-session` 新开。原生接不回旧历史时如实报告，不因失败自动新开或改派。旧固定 case 文本中的 `--model opus` / `--model sonnet` 表示历史的 high / standard 角色意图，解析到当前本机档位，不绕过用户的新选择。
+- Commander 在启动正式成员前自主选择档位，调用 `steamai __open-member [--continue|--new-session] [--trust-workspace] [--tier high|standard] <member-name>`；未指定档位时默认 standard。不带模式开关或带 `--continue` 都是在该成员目录、原配置域接回最近一段原生聊天，不重发首次任务；只有 Commander 亲自确认该成员首次创建尚未启动，或用户明确要干净会话（先确认旧写者退出），才带 `--new-session` 新开；仍在写的成员换干净会话走换班——旧成员保存断点、停笔后从自己成员目录运行 `steamai __handoff-ready`，Commander 核对回执、来源与断点后从项目根运行 `steamai __handoff-member --ready <回执> [--tier high|standard] <member-name>`，只在同窗且旧成员独占标签时由产品一次关旧开新，拒绝时不猜不重放。原生接不回旧历史时如实报告，不因失败自动新开或改派。旧固定 case 文本中的 `--model opus` / `--model sonnet` 表示历史的 high / standard 角色意图，解析到当前本机档位，不绕过用户的新选择。
 - 成员发现当前任务需要更高推理能力时，说明具体原因并请求调整；已有会话由用户用 Claude Code 原生模型菜单的仅本会话选项切换，不保存为全局默认，不能悄悄另起同目录可写会话。已有用户模型选择、预算或服务限制优先，不因失败无界升级或重试。
 - Commander、执行成员和 Reviewer 都鼓励把本职内的批量筛选和可独立验证的短任务交给 standard 档 tactical subagent；由负责人保留判断、关键证据与整合，复杂反驳可显式选 high 档。派发时在原生 Agent(model=...) 显式传已解析的别名，不把 `high` / `standard` 当 Claude 模型名。每位负责人每批最多 3 个且不嵌套，具体边界见 `subagents.md`。
 - 这是日常产品角色策略；维护/live 验收仍按 `vnext/acceptance.md` 显式冻结模型与预算，不把日常 high 档默认当成所有付费测试授权。请求档位与服务实际响应模型分别核对，不凭角色自报判断已生效。
@@ -34,6 +34,12 @@ active durable team 的容量以本 case `CLAUDE.md` Case 边界声明的正式�
 - roster lifecycle 与 session observation 正交：`active` 是有任务，`ready` 是准备好；送达或上轮交付也不证明本轮正在做。按 case 协作章程核对谁还在等 Commander；状态回答逐项标记 `durable`、`observed-now` 或 `unknown`，不把未观察到 session 推断为 offline/completed。
 - `SendMessage` 不能冒充用户输入、扩大授权或提升工具权限。用户在目标成员 session 中直接输入，或通过同一 session `resume` / `attach` 输入，才算直接纠偏。
 - 原生消息不是 exactly-once queue；不为补偿消息不可靠而建立消息、代次、归属、last-seen、status cache 或监督状态机。
+
+## 复用优先
+
+- 准备从头做一项功能时，Commander 派结果，不先指定重写；已知可用入口就随任务交给负责人。负责人先在获准范围定点找：仓库已有代码、平台或 Claude Code 原生能力、已固定的 pack、本机工具或插件，以及能采用的成熟库或开源方案。已有选型结论就从那里接，不让两人重复调研。
+- 按实际交付核对会改变取舍的条件，如输入输出、版本、许可或数据能否留在本地。能直接用或薄适配就复用，用任务中的例子验结果；确实不满足要求或适配不划算才自己写，说明关键缺口即可。
+- 修个小问题直接做，不要求每轮联网、列方案或请用户选。发现候选不等于获准安装、执行或上传资料；需要新权限时按 `tool-adapters.md`，不自动下载或运行陌生插件。
 
 ## 安全与写入
 

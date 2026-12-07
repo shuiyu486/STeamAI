@@ -31,5 +31,7 @@ func (nativePlatform) RunAttached(processSpec, io.Reader, io.Writer, io.Writer) 
 	return errUnsupportedPlatform
 }
 func requestMemberWindow(string, memberWindowRequest) error { return errUnsupportedPlatform }
+func prepareMemberHandoff(string) (string, error)           { return "", errUnsupportedPlatform }
+func retireMemberForHandoff(string, string, string) error   { return errUnsupportedPlatform }
 func (nativePlatform) OpenVisible(processSpec) error        { return errUnsupportedPlatform }
 func rejectReparse(string) error                            { return nil }

@@ -24,9 +24,9 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	oldRoot := newCaseRoot(t)
 	preview, identity := applyFresh(t, oldRoot)
 	for target, texts := range map[string][]string{
-		".claude/skills/steamai/SKILL.md":                                  {"当前任务内的方法调整不是正式改派", "notify_when_idle", "交接段和内部记录也受这个限制", "当轮分别派工，不等整批收齐", "steamai __open-member --new-session --trust-workspace --tier high|standard <member-name>", "steamai __open-member --continue --tier high|standard <member-name>", "不带模式开关的普通重开（包括带 `--trust-workspace` 的）同样是恢复", "在原目录显式 `--new-session` 新开同一成员"},
-		".steamai-vnext/CLAUDE.md":                                         {"任务说明预期结果而非固定研究步骤", "项目根的 exact cwd", "解除阻塞不是项目完成", "交接段、索引和验收记录都不例外", "每项未完交付的负责人和下一步", "暂未派出的也留一笔", "旧成员文件里较宽的默认值不再适用", "默认或 `--continue` 都是接回最近一段", "显式 `--new-session` 开新对话"},
-		".steamai-vnext/pack-snapshot/common/policies/agent-team.md":       {"不改正在送审的版本", "没有独立交付就不拆", "自己开子 agent 代做整单不算派给正式成员", "才带 `--new-session` 新开", "不因失败自动新开或改派"},
+		".claude/skills/steamai/SKILL.md":                                  {"当前任务内的方法调整不是正式改派", "notify_when_idle", "交接段和内部记录也受这个限制", "当轮分别派工，不等整批收齐", "steamai __open-member --new-session --trust-workspace --tier high|standard <member-name>", "steamai __open-member --continue --tier high|standard <member-name>", "不带模式开关的普通重开（包括带 `--trust-workspace` 的）同样是恢复", "steamai __handoff-ready", "steamai __handoff-member --ready <回执> [--tier high|standard] <成员>", "不由用户代关代开", "关旧成功不等于接手", "新做功能前先找现成实现"},
+		".steamai-vnext/CLAUDE.md":                                         {"任务说明预期结果而非固定研究步骤", "项目根的 exact cwd", "解除阻塞不是项目完成", "交接段、索引和验收记录都不例外", "每项未完交付的负责人和下一步", "暂未派出的也留一笔", "旧成员文件里较宽的默认值不再适用", "默认或 `--continue` 都是接回最近一段", "显式 `--new-session` 开新对话", "steamai __handoff-member --ready <回执> [--tier high|standard] <成员>", "不由用户代操作", "关旧成功不算接手"},
+		".steamai-vnext/pack-snapshot/common/policies/agent-team.md":       {"不改正在送审的版本", "没有独立交付就不拆", "自己开子 agent 代做整单不算派给正式成员", "才带 `--new-session` 新开", "不因失败自动新开或改派", "steamai __handoff-member --ready <回执> [--tier high|standard] <member-name>", "由产品一次关旧开新", "## 复用优先", "直接用或薄适配", "适配不划算才自己写", "不要求每轮联网", "不自动下载或运行陌生插件"},
 		".steamai-vnext/pack-snapshot/common/policies/verification.md":     {"最早能证实的差异", "接收者实际拿到的版本"},
 		".steamai-vnext/pack-snapshot/common/policies/write-boundaries.md": {"只准写列出的文件", "不另写记录"},
 		".steamai-vnext/contracts/learning-feedback.md":                    {"独立的脱敏变体", "不算真实后续 case 的 V4"},
@@ -49,7 +49,7 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	// 不调用 skill 时，原生列表只展示 description；正文里提到并不能覆盖这个入口。
 	_, desc, _ := strings.Cut(opening, "\ndescription: ")
 	desc, _, _ = strings.Cut(desc, "\n")
-	for _, want := range []string{"Commander", "交卷", "尚未派出", "先派", "只交接时"} {
+	for _, want := range []string{"Commander", "交卷", "连续讨论", "尚未派出", "先派", "先找现成实现", "只交接时"} {
 		if !strings.Contains(desc, want) {
 			t.Errorf("原生 skill 简介缺少日常派工入口：%s", want)
 		}
@@ -68,7 +68,7 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	}
 	first, _, _ := strings.Cut(strings.TrimSpace(charter), "\n")
 	for _, route := range []struct{ name, text string }{{"skill 首节", daily}, {"章程首条", first}} {
-		for _, want := range []string{"尚未派出", "当轮分别派", "冻结输入", "独占资源", "暂停范围和恢复条件", "只核对，不派工或催办"} {
+		for _, want := range []string{"尚未派出", "当轮分别派", "冻结输入", "独占资源", "暂停范围和恢复条件", "只核对，不派工或催办", "连续几个来回", "答完一轮", "普通问答", "不算批准实施"} {
 			if !strings.Contains(route.text, want) {
 				t.Errorf("%s 缺少派工或等待的判据：%s", route.name, want)
 			}
@@ -83,6 +83,15 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 		// 会话模式语义钉在升级整段替换白名单内的协作章程段：真正的老项目经 -c → Y 也能拿到这段。
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "普通重开（默认或 `--continue`）接回该成员目录、原配置域内最近一段原生聊天，不重发首次任务"},
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "才显式 `--new-session` 新开"},
+		{".steamai-vnext/CLAUDE.md", "## 协作章程", "steamai __handoff-member --ready <回执> [--tier high|standard] <成员>"},
+		{".steamai-vnext/CLAUDE.md", "## 协作章程", "只在同窗且旧成员独占标签时由产品一次关旧开新，被拒时不猜不重放"},
+		{".steamai-vnext/CLAUDE.md", "## 协作章程", "未完成的干净接班"},
+		{".claude/skills/steamai/SKILL.md", "## 现有项目：接班与换班", "没有接班者也没有开窗在途"},
+		{".claude/skills/steamai/SKILL.md", "## 现有项目：接班与换班", "否则可能接回旧聊天"},
+		// 复用优先钉在升级白名单内的协作章程段与 skill：老项目经 -c → Y 也能拿到。
+		{".claude/skills/steamai/SKILL.md", "## 已有项目怎么推进", "新做功能前先找现成实现"},
+		{".steamai-vnext/CLAUDE.md", "## 协作章程", "新做功能前先找现成实现"},
+		{".steamai-vnext/CLAUDE.md", "## 协作章程", "`pack-snapshot/common/policies/agent-team.md` 的「复用优先」"},
 		{".claude/skills/steamai/SKILL.md", "### 等成员回报", "不只看刚回信的人"},
 		{".claude/skills/steamai/SKILL.md", "### 等成员回报", "不是等用户复工"},
 	} {
@@ -101,7 +110,7 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 		if !strings.Contains(text, string(role)) || strings.Contains(text, strings.SplitN(string(otherRole), "\n", 2)[0]) {
 			t.Fatalf("member %s lost or mixed the real role contracts", member.Name)
 		}
-		for _, required := range []string{"接手的新会话先读本文件的原任务", "在回信中说明等谁做什么"} {
+		for _, required := range []string{"接手的新会话先读本文件的原任务", "在回信中说明等谁做什么", "steamai __handoff-ready", "「复用优先」", "用任务样例验证"} {
 			if !strings.Contains(text, required) {
 				t.Fatalf("Fresh 成员 %s 缺少任务接续指引：%s", member.Name, required)
 			}

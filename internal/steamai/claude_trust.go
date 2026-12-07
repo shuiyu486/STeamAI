@@ -28,8 +28,8 @@ var errConfigLockBusy = errors.New("claude 配置锁被其它 Claude Code 进程
 
 // claudeConfigPath 解析当前配置域的 .claude.json：与成员进程一致，优先
 // CLAUDE_CONFIG_DIR，否则用户主目录。
-func claudeConfigPath() (string, error) {
-	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
+func claudeConfigPath(dir string) (string, error) {
+	if dir != "" {
 		return filepath.Join(filepath.Clean(dir), ".claude.json"), nil
 	}
 	home, err := os.UserHomeDir()
@@ -303,7 +303,7 @@ func prepareMemberWorkspaceTrust(memberRoot, caseRoot string) (bool, error) {
 	if err := validateTrustScope(memberRoot, caseRoot); err != nil {
 		return false, err
 	}
-	configPath, err := claudeConfigPath()
+	configPath, err := claudeConfigPath(os.Getenv("CLAUDE_CONFIG_DIR"))
 	if err != nil {
 		return false, err
 	}

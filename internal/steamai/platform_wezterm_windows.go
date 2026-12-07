@@ -122,21 +122,18 @@ func sessionUsesWeztermMux(env []string) bool {
 		_, present := weztermDetect()
 		return present
 	}
-	var pane, program string
-	for _, entry := range env {
-		key, value, ok := strings.Cut(entry, "=")
-		if !ok {
-			continue
-		}
-		switch {
-		case strings.EqualFold(key, weztermPaneEnv):
-			pane = value
-		case strings.EqualFold(key, weztermTermProgramEnv):
-			program = value
+	_, present := weztermContext(sessionEnvValue(env, weztermPaneEnv), sessionEnvValue(env, weztermTermProgramEnv))
+	return present
+}
+
+func sessionEnvValue(env []string, name string) string {
+	for i := len(env) - 1; i >= 0; i-- {
+		key, value, ok := strings.Cut(env[i], "=")
+		if ok && strings.EqualFold(key, name) {
+			return value
 		}
 	}
-	_, present := weztermContext(pane, program)
-	return present
+	return ""
 }
 
 // weztermDetect 读取（只读，不修改）当前进程环境中的 WezTerm 痕迹：

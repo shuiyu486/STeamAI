@@ -29,6 +29,7 @@ type fakePlatform struct {
 	acquireErr       error
 	attached         []processSpec
 	visible          []processSpec
+	visibleErr       error
 }
 
 func (f *fakePlatform) Supported() bool { return f.supported }
@@ -77,7 +78,7 @@ func (f *fakePlatform) RunAttached(spec processSpec, _ io.Reader, _, _ io.Writer
 }
 func (f *fakePlatform) OpenVisible(spec processSpec) error {
 	f.visible = append(f.visible, spec)
-	return nil
+	return f.visibleErr
 }
 
 func TestCommanderLaunchUsesFreshAndCurrentSkillSources(t *testing.T) {
@@ -135,7 +136,7 @@ func TestCommanderLaunchUsesFreshAndCurrentSkillSources(t *testing.T) {
 			if !strings.Contains(got.Args[3], ".steamai-vnext/CLAUDE.md") || !strings.Contains(got.Args[3], "压缩") {
 				t.Fatalf("Commander 启动或续聊缺少压缩后的项目入口: %v", got.Args)
 			}
-			for _, phrase := range []string{"本会话是 Commander", "交卷或准备等待", "读 .steamai-vnext/CLAUDE.md 的协作章程和交接", "尚未派出的交付", "本项目 .claude/skills/steamai/SKILL.md", "子 agent 按本项目约定使用"} {
+			for _, phrase := range []string{"本会话是 Commander", "交卷或准备等待", "连续多轮", "答完一轮", "读 .steamai-vnext/CLAUDE.md 的协作章程和交接", "尚未派出的交付", "开发前的复用判断见本项目 .claude/skills/steamai/SKILL.md", "子 agent 按本项目约定使用"} {
 				if !strings.Contains(got.Args[3], phrase) {
 					t.Fatalf("Commander 启动或续聊缺少章程与未完交付导航 %q: %v", phrase, got.Args)
 				}
@@ -290,7 +291,7 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 	memberArgs := []string{"--name", "static-analysis", memberInitialPrompt, "--add-dir", caseRoot}
 	assertRoleLaunch(t, p.attached[0].Args, "sonnet", "opus", "sonnet", memberArgs)
 	hint := p.attached[0].Args[3]
-	if !strings.Contains(hint, "本会话是正式成员") || !strings.Contains(hint, "压缩") || !strings.Contains(hint, " ./CLAUDE.md ") || !strings.Contains(hint, " ../../CLAUDE.md ") {
+	if !strings.Contains(hint, "本会话是正式成员") || !strings.Contains(hint, "压缩") || !strings.Contains(hint, " ./CLAUDE.md ") || !strings.Contains(hint, " ../../CLAUDE.md ") || !strings.Contains(hint, "复用判断见 ../../pack-snapshot/common/policies/agent-team.md") {
 		t.Fatalf("成员会话缺少压缩后的成员与 case 入口: %s", hint)
 	}
 	if strings.Contains(hint, "本会话是 Commander") || strings.Contains(hint, "读 .steamai-vnext/CLAUDE.md 的协作章程和交接") {
