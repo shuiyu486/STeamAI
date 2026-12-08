@@ -15,6 +15,7 @@
 | 三线实际可用范围、效果证据与已知缺口 | `docs/professional-delivery-results.md` | 批次收束不等于所有 gate 通过；关注阻塞期间停止、模板伪匹配与 learning 待验项 |
 | 实用能力与效率的交付补缺、结果与证据边界 | `docs/capability-efficiency-results.md` | 区分仓库功能、合成验证与真实验收；旧 U5 报称 tie 缺充分证据，方法库整体收益未证 |
 | 用旧版、示范或样例验收开发交付 | `common/policies/verification.md` | 从同一起点找最早能证实的差异；用接收者拿到的版本复验，不重放结果未明的动作 |
+| 成员发现该报谁、何时取原文 | `common/policies/agent-team.md` 的「协作边界」 | 按受影响的决定定向联系；不是全员定期报进度 |
 | 选用现成功能还是自己写 | `common/policies/agent-team.md` 的「复用优先」 | 开发派工或实现前的选型边界 |
 | 普通离线工具、资料核对或既有流程修复 | `packs/general-delivery/references/general-delivery/README.md` | 没有更合适的专业包时使用；不借用游戏或安全研究的工具权限 |
 | 核查跨项目成品交付试验 | `docs/cross-project-delivery-upgrade.md` | 区分工程分发、单题可用、同条件效果与未验范围；不继承旧题的成绩 |

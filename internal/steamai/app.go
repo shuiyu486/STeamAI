@@ -37,7 +37,7 @@ var (
 const (
 	memberInitialPrompt = "读取当前目录 CLAUDE.md 与父级 case 规则；有交接先核对并回报接手断点，按原任务的下一步或暂停条件办理。"
 	// 只指向该项目自己的文件，不把某一版分工规则或批量上限写进启动器。
-	commanderRoleHint = "本会话是 Commander。项目建成后，接班、续聊、压缩、成员交卷或准备等待，或与单一成员或用户就同一处连续多轮、答完一轮时，读 .steamai-vnext/CLAUDE.md 的协作章程和交接，对照总目标核对负责人和那些尚未派出的交付；派工、开发前的复用判断见本项目 .claude/skills/steamai/SKILL.md，子 agent 按本项目约定使用。"
+	commanderRoleHint = "本会话是 Commander。项目建成后，接班、续聊、压缩、遇阻、交卷或准备等待，或就同一细节连续多轮、答完一轮时，读 .steamai-vnext/CLAUDE.md 的协作章程和交接，核对尚未派出的交付；排障前的分工、采信成员结论前的核验及开发前的复用判断见本项目 .claude/skills/steamai/SKILL.md，子 agent 按本项目约定使用。"
 	memberRoleHint    = "本会话是正式成员。上下文压缩或续聊后动手前，按 ./CLAUDE.md 核对当前任务，子 agent 约定见 ../../CLAUDE.md 的协作章程。新做功能前的复用判断见 ../../pack-snapshot/common/policies/agent-team.md。"
 )
 

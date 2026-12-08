@@ -4,7 +4,7 @@
 
 | Policy | 何时读取 |
 |---|---|
-| `agent-team.md` | 组队、成员协作、纠偏、复用优先与 durable member 边界。 |
+| `agent-team.md` | 组队、定向回报与升级、用户纠偏、复用优先及 durable member 边界。 |
 | `subagents.md` | 使用短命 tactical subagent。 |
 | `tool-adapters.md` | 选择外部工具或准备 heavy action。 |
 | `../tooling/windows-desktop-mcp.md` | 需要 Windows 通用截图、鼠标、键盘能力或配置该基础 MCP。 |

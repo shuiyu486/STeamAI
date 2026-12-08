@@ -14,7 +14,7 @@ Extends: `common/policies/context-budget.md`
 
 ## 读取策略
 
-- 新会话接手：先读 `CLAUDE.local.md`，再读 `references/binary-re/task-handoff.md`。
+- 新会话沿本项目角色入口接手。表中的文件名是已有项目的示例，不要求创建；只有当前断点指向获准的专项材料时才定点读，不另维护进度副本。
 - 查当前 coverage：用 `routine_ir.summary.csv` 或脚本统计，不整读 `routine_ir.events.csv`。
 - 查某个 handler：按 RVA 过滤 CSV/JSON，不读全部 round Markdown。
 - 查工具链选择：读 `toolchain-router.md`，不要重新搜索所有公开工具。

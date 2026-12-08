@@ -19,7 +19,7 @@ steamai __open-member [--continue|--new-session] [--trust-workspace] [--tier hig
 
 对已存在成员，普通重开与显式 `--continue` 是同一条恢复路径：不带模式开关（包括同时带 `--trust-workspace` 的普通重开）等价于 `--continue`，不会因缺省开关把旧成员当首次启动。helper 在该成员的专属 cwd、原 Claude 配置域内传 `--system-prompt-snapshot off --continue`，保留 `--add-dir <CASE_ROOT>`，接回该目录最近一段原生聊天，不发首次任务消息。由 Claude 按当前目录选历史，不从项目根取最近一条，不接受调用者传入的 session ID，也不查询、保存 session ID 或会话状态。若同一成员目录曾另开过会话，`--continue` 只指最近一次；需要更早一段、最近混入误开的新聊天或不能确认时，都不得用「接最近一次」覆盖性猜测，由用户人工到该成员目录用 Claude 原生 `--resume` 选择，不猜 ID。原生接不回旧历史（无历史或历史不可用）时如实报告失败原因与可执行下一步，绝不因恢复失败自动改开新会话或改派任务。开窗回执只证明已请求打开，不证明旧历史可用。
 
-启动与续聊时，角色导航也指向本项目的复用规则：Commander 看项目 skill，执行成员看当前 case 固定的 `common/policies/agent-team.md`。不靠替换旧成员的任务文件分发新规则，也不在启动器里搜工具或决定用哪一个。
+启动与续聊的角色导航只指向本项目规则。Commander 遇阻、采信成员结论或准备派工时，按项目 skill 与章程判断哪些工作还可并行、哪些事实能独立核验。开发前的复用判断由 Commander 看项目 skill、执行成员看当前 case 固定的 `common/policies/agent-team.md`。不替换旧成员任务，启动器也不派工、不判断结论或代选工具。
 
 `--new-session` 是唯一的显式新开路径：只有 Commander 已亲自确认该成员是本次首次创建、尚未启动过会话，或用户明确要求干净会话（只换目标成员，且先确认旧写者已退出）时才传入；此时才新开对话并由入口发送开工提示。Fresh 首次分发的每个成员都传 `--new-session`；仍在写的成员换干净会话不走这条手动路径，由下一段的换班入口一次关旧开新。`--trust-workspace` 只代表工作区信任准备：不代表首次创建、不能区分历史，带它的普通重开仍按上一段恢复最近聊天。
 

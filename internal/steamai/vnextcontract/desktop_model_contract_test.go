@@ -22,14 +22,9 @@ func TestRoleTierConfigAndDesktopRouting(t *testing.T) {
 			"fork 型子 agent 继承父会话模型", "不为此修改原生 Claude 环境",
 		},
 		"common/policies/context-budget.md": {"不在主会话重复执行", "不读取子 agent 完整 transcript"},
-		"vnext/templates/case/CLAUDE.md": {
-			"high 档", "standard 档", "steamai models",
-			"不把 `high` / `standard` 当 Claude 模型名", "每批最多 3 个且不嵌套",
-		},
-		"vnext/templates/member/CLAUDE.md": {
-			"standard 档", "steamai models", "Agent(model=...)",
-			"不把 `high` / `standard` 当 Claude 模型名", "每批最多 3 个且不嵌套",
-		},
+		// 角色常驻处只留本会话的短任务判断；两档含义与模型参数在上面的固定 policy 验。
+		"vnext/templates/case/CLAUDE.md":   {"standard 档", "每批最多 3 个且不嵌套", "由负责人核验"},
+		"vnext/templates/member/CLAUDE.md": {"standard 档", "显式传启动提示里的别名", "每批最多 3 个且不嵌套"},
 		".claude/skills/steamai/SKILL.md": {
 			"--tier high|standard", "steamai models", "%LOCALAPPDATA%\\STeamAI\\models.json",
 			"WezTerm", "common/tooling/windows-desktop-mcp.md",

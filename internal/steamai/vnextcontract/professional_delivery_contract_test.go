@@ -25,23 +25,21 @@ func TestProfessionalDeliveryDualTrackContract(t *testing.T) {
 		"明确授权的安全研究或自动化开发 case",
 		"不为开发任务伪造安全 finding",
 		"源码留在项目原位置",
-		"复用同一套 `artifacts/`",
+		"复用证据和审查目录",
 	} {
 		assertContains(t, caseTemplate, required, "case dual-track contract")
 	}
 
 	memberTemplate := readPrototypeFile(t, repo, "vnext/templates/member/CLAUDE.md")
 	for _, required := range []string{
-		"case-relative 项目源码路径",
-		"同一源码文件不得由多名成员并发写入",
-		"整合他人改动前先核对当前基线与用户手工修改",
+		"路径默认相对本成员目录", "标明「项目根」的源码路径从 case 根解析", "不建影子目录",
 	} {
 		assertContains(t, memberTemplate, required, "member code-path contract")
 	}
 
 	reviewerRole := readPrototypeFile(t, repo, "vnext/templates/roles/reviewer.md")
 	for _, required := range []string{
-		"明确分配给该审查的项目源码、exact diff 与测试回执",
+		"本次开发审查的源码、exact diff 和测试回执",
 		"开发交付审查绑定所审源码版本或 exact diff",
 		"不自动取得 V0–V4 maturity 或 learning 资格",
 		"独立运行测试由获准 verifier 承担",
@@ -51,7 +49,8 @@ func TestProfessionalDeliveryDualTrackContract(t *testing.T) {
 
 	analysisRole := readPrototypeFile(t, repo, "vnext/templates/roles/analysis-member.md")
 	for _, required := range []string{
-		"开发类任务在明确分配的项目源码路径内交付代码、补丁、测试观察与使用说明",
+		"明确分配的 case-relative 项目源码路径内交代码、补丁、测试结果和用法",
+		"不并发改同一文件，整合前核对基线和用户改动",
 		"测试回执按 evidence 记录",
 		"不为开发任务伪造安全 finding",
 	} {

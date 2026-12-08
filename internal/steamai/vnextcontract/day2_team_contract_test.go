@@ -23,15 +23,15 @@ func TestDay2ContractsKeepRosterTaskAndObservationSeparate(t *testing.T) {
 		"`observed-now`",
 		"`unknown`",
 		"roster `active` 与 session `unknown` 可以同时成立",
-		"不得创建 `status.md`",
+		"不建 `status.md` 或 last-seen",
 	} {
 		assertContains(t, caseTemplate, required, "case day-2 contract")
 	}
 
 	memberTemplate := readPrototypeFile(t, repo, "vnext/templates/member/CLAUDE.md")
 	for _, required := range []string{
-		"本成员是本文件的产品单写者",
-		"expected current task 的全部七项",
+		"首次启动前创建本文件，之后由本成员单写",
+		"预期和新任务各七项",
 		"返回 `HOLD_STALE_TASK`",
 		"零覆盖",
 		"两个可写 session",

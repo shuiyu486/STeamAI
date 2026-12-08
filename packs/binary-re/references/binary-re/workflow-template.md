@@ -138,16 +138,9 @@ SOURCE_POINTER_ALIAS
 
 ## 7. 文档与接手模板
 
-每个项目至少维护：
+沿用已有项目说明与成员当前任务，不为这份工作流另建一组常驻文档。交接或下一步、阻塞、依据变化时，才在获准位置用当前断点替换旧断点，不逐轮追加；完整 CSV/JSON 留在原处。确需单独交付专项接手材料时，可参考同目录 `task-handoff.template.md`，不改固定快照。
 
-- 常驻 router：`CLAUDE.local.md`，小于 8KB。
-- 按需入口：`references/binary-re/README.md`。
-- 当前任务接手：`references/binary-re/task-handoff.md`。
-- 工具链路由：`references/binary-re/toolchain-router.md`。
-- 复核专项：`references/binary-re/singleton-handler-review.md`。
-- 上下文管理：`references/binary-re/progressive-disclosure.md`。
-
-每轮完成后更新 `task-handoff.md`，不要把完整 CSV/JSON 粘到 Markdown。
+按需入口：同目录 `README.md`；工具选择见 `toolchain-router.md`，复核见 `singleton-handler-review.md`，大文件读取见 `progressive-disclosure.md`。
 
 ## 8. 验证 checklist
 

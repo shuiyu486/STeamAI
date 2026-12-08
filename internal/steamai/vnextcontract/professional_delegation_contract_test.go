@@ -122,7 +122,7 @@ func TestProfessionalDelegationContractsKeepBoundaries(t *testing.T) {
 
 	roles := readPrototypeFile(t, repo, "vnext/templates/roles/analysis-member.md")
 	assertContains(t, roles, "固定版本", "analysis-member.md")
-	assertContains(t, roles, "不先运行较弱的默认流程", "analysis-member.md")
+	assertContains(t, roles, "就从该入口开始", "analysis-member.md")
 	assertContains(t, roles, "不以替代流程冒充同等交付", "analysis-member.md")
 
 	skill := readPrototypeFile(t, repo, ".claude/skills/steamai/SKILL.md")

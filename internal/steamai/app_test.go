@@ -136,7 +136,7 @@ func TestCommanderLaunchUsesFreshAndCurrentSkillSources(t *testing.T) {
 			if !strings.Contains(got.Args[3], ".steamai-vnext/CLAUDE.md") || !strings.Contains(got.Args[3], "压缩") {
 				t.Fatalf("Commander 启动或续聊缺少压缩后的项目入口: %v", got.Args)
 			}
-			for _, phrase := range []string{"本会话是 Commander", "交卷或准备等待", "连续多轮", "答完一轮", "读 .steamai-vnext/CLAUDE.md 的协作章程和交接", "尚未派出的交付", "开发前的复用判断见本项目 .claude/skills/steamai/SKILL.md", "子 agent 按本项目约定使用"} {
+			for _, phrase := range []string{"本会话是 Commander", "遇阻", "交卷或准备等待", "排障前的分工", "采信成员结论前的核验", "连续多轮", "答完一轮", "读 .steamai-vnext/CLAUDE.md 的协作章程和交接", "尚未派出的交付", "开发前的复用判断见本项目 .claude/skills/steamai/SKILL.md", "子 agent 按本项目约定使用"} {
 				if !strings.Contains(got.Args[3], phrase) {
 					t.Fatalf("Commander 启动或续聊缺少章程与未完交付导航 %q: %v", phrase, got.Args)
 				}
