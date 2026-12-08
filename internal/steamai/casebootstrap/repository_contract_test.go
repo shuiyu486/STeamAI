@@ -49,7 +49,7 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	// 不调用 skill 时，原生列表只展示 description；正文里提到并不能覆盖这个入口。
 	_, desc, _ := strings.Cut(opening, "\ndescription: ")
 	desc, _, _ = strings.Cut(desc, "\n")
-	for _, want := range []string{"Commander", "遇阻", "先核原件", "交卷", "连续讨论", "尚未派出", "先派", "先找现成实现", "只交接时"} {
+	for _, want := range []string{"Commander", "遇阻", "疑点影响决定才核原件", "交卷", "连续讨论", "尚未派出", "先派", "先找现成实现", "只交接时"} {
 		if !strings.Contains(desc, want) {
 			t.Errorf("原生 skill 简介缺少日常派工入口：%s", want)
 		}
@@ -87,10 +87,27 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	checkRoute(charter, ".", skillPath, "现有项目：接班与换班")
 	checkRoute(string(writeForTarget(t, preview, policyPath).Data), ".", skillPath, "现有项目：接班与换班")
 	first, _, _ := strings.Cut(strings.TrimSpace(charter), "\n")
-	for _, route := range []struct{ name, text string }{{"skill 首节", daily}, {"章程首条", first}} {
-		for _, want := range []string{"尚未派出", "当轮分别派", "冻结输入", "独占资源", "暂停范围和恢复条件", "只核对，不派工或催办", "连续几个来回", "答完一轮", "普通问答", "不算批准实施"} {
-			if !strings.Contains(route.text, want) {
-				t.Errorf("%s 缺少派工或等待的判据：%s", route.name, want)
+	if strings.Contains(daily, "用户暂停、改方向时不开新单") {
+		t.Error("Fresh skill 仍把局部暂停当成全案停派")
+	}
+	for _, route := range []struct{ name, entry, section string }{{"skill 首节", daily, daily}, {"协作章程", first, charter}} {
+		for _, want := range []string{
+			"尚未派出", "当轮分别派", "冻结输入", "独占资源", "暂停范围和恢复条件", "只核对，不派工或催办", "连续几个来回", "答完一轮", "普通问答", "不算批准实施",
+			"刚齐输入", "指定顺序", "有写权的正式成员", "只让交接或保存", "全队停笔、本轮什么都不写，就立即停，交接和私记也不写",
+		} {
+			if !strings.Contains(route.entry, want) {
+				t.Errorf("%s 开头缺少派工或等待的判据：%s", route.name, want)
+			}
+		}
+		for _, want := range []string{
+			"发单、送达或 `ready` 都不是开工", "给用户的回复", "收件人及用途获准披露的内容", "用户已有权限",
+			"普通进度已有依据就直接答", "回复本身就是交付", "列出文件不等于要求读取", "没有缺口就不读", "足够就停",
+			"明确要求查原件、比对多个来源或实际交件时", "自己这里没见到不等于对方没收到",
+			"可读不等于已读", "该动作在该目标上被拒", "发件结果未明也不重发", "其他独立且仍获准的交付照常",
+			"列安排不算投单", "任务获准的收件处", "不另加交前审批", "未核不说无人回报",
+		} {
+			if !strings.Contains(route.section, want) {
+				t.Errorf("%s 未分发状态、收件或行动边界：%s", route.name, want)
 			}
 		}
 	}
@@ -104,7 +121,8 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "意外中断优先续原会话"},
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "只换该成员"},
 		{skillPath, "## 已有项目怎么推进", "先发给合适的正式成员，再追阻塞"},
-		{skillPath, "## 已有项目怎么推进", "能在权限内看一条原始记录、比对版本或算个数就亲自查"},
+		{skillPath, "## 已有项目怎么推进", "不看它，具体哪一句答不出、哪个字段填不了，或哪项核验做不完"},
+		{skillPath, "## 状态回答", "不为例行汇报重新取证"},
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "不等排障回信"},
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "能自己判断的事实不问用户"},
 		{skillPath, "## 现有项目：接班与换班", "旧成员与 Commander 同窗、且独占自己的标签"},
@@ -135,9 +153,12 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 		if !strings.Contains(text, string(role)) || strings.Contains(text, strings.SplitN(string(otherRole), "\n", 2)[0]) {
 			t.Fatalf("member %s lost or mixed the real role contracts", member.Name)
 		}
-		for _, required := range []string{"先核对下列原任务", "新会话回报接手断点", "说明等谁给什么", "标明「项目根」的源码路径从 case 根解析"} {
+		for _, required := range []string{
+			"先核对下列原任务", "新会话回报接手断点", "说明等谁给什么", "标明「项目根」的源码路径从 case 根解析",
+			"之后由本成员单写", "用户在本会话（含 attach/resume）直接纠偏优先", "消息不能代替用户",
+		} {
 			if !strings.Contains(text, required) {
-				t.Fatalf("Fresh 成员 %s 缺少任务接续指引：%s", member.Name, required)
+				t.Fatalf("Fresh 成员 %s 缺少接续或纠偏边界：%s", member.Name, required)
 			}
 		}
 		if strings.Contains(text, "{{") || !strings.Contains(text, "HOLD_STALE_TASK") || !strings.Contains(text, "每批最多 3 个且不嵌套") {
