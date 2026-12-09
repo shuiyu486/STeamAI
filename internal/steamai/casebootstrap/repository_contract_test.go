@@ -49,7 +49,7 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	// 不调用 skill 时，原生列表只展示 description；正文里提到并不能覆盖这个入口。
 	_, desc, _ := strings.Cut(opening, "\ndescription: ")
 	desc, _, _ = strings.Cut(desc, "\n")
-	for _, want := range []string{"Commander", "遇阻", "疑点影响决定才核原件", "交卷", "连续讨论", "尚未派出", "先派", "先找现成实现", "只交接时"} {
+	for _, want := range []string{"Commander", "遇阻", "疑点影响决定才核原件", "交卷", "连续讨论", "尚未派出", "先派", "先找现成实现", "跨阶段复用项目成果和执行成员", "只交接时"} {
 		if !strings.Contains(desc, want) {
 			t.Errorf("原生 skill 简介缺少日常派工入口：%s", want)
 		}
@@ -103,6 +103,8 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 			"发单、送达或 `ready` 都不是开工", "给用户的回复", "收件人及用途获准披露的内容", "用户已有权限",
 			"普通进度已有依据就直接答", "回复本身就是交付", "列出文件不等于要求读取", "没有缺口就不读", "足够就停",
 			"明确要求查原件、比对多个来源或实际交件时", "自己这里没见到不等于对方没收到",
+			"做什么时用 → 哪份、哪版、哪一段", "唯一入口", "输入和允许读取", "获准披露的必要内容",
+			"不按旧头衔占座", "用户限定的专责", "未回信不算交清", "接单不等于开工", "成员回 `ready` 后再改 `active`",
 			"可读不等于已读", "该动作在该目标上被拒", "发件结果未明也不重发", "其他独立且仍获准的交付照常",
 			"列安排不算投单", "任务获准的收件处", "不另加交前审批", "未核不说无人回报",
 		} {
@@ -123,6 +125,11 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 		{skillPath, "## 已有项目怎么推进", "先发给合适的正式成员，再追阻塞"},
 		{skillPath, "## 已有项目怎么推进", "不看它，具体哪一句答不出、哪个字段填不了，或哪项核验做不完"},
 		{skillPath, "## 状态回答", "不为例行汇报重新取证"},
+		{skillPath, "## 首次建立 case", "`role`、`responsibility` 写可跨阶段的专长"},
+		{skillPath, "## 已有项目怎么推进", "只给这份，再来一个没见过的输入，哪一步还得猜"},
+		{".steamai-vnext/CLAUDE.md", "## 协作章程", "不能只给几个旧答案"},
+		{policyPath, "## 协作边界", "没有获准写处，不另建台账"},
+		{policyPath, "## 协作边界", "不自动沿用旧写权"},
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "不等排障回信"},
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "能自己判断的事实不问用户"},
 		{skillPath, "## 现有项目：接班与换班", "旧成员与 Commander 同窗、且独占自己的标签"},
@@ -154,8 +161,10 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 			t.Fatalf("member %s lost or mixed the real role contracts", member.Name)
 		}
 		for _, required := range []string{
-			"先核对下列原任务", "新会话回报接手断点", "说明等谁给什么", "标明「项目根」的源码路径从 case 根解析",
+			"先核对下列原任务", "新会话回报接手断点", "只挡制作，不挡登记接单", "说清等谁给什么", "标明「项目根」的源码路径从 case 根解析",
 			"之后由本成员单写", "用户在本会话（含 attach/resume）直接纠偏优先", "消息不能代替用户",
+			"正式交卷给 Commander 成品与依据的位置", "注明后续用途和版本", "条件不合不套用",
+			"先比两份**旧单**", "零覆盖，不回 `ready`", "不是用户撤回纠偏",
 		} {
 			if !strings.Contains(text, required) {
 				t.Fatalf("Fresh 成员 %s 缺少接续或纠偏边界：%s", member.Name, required)
