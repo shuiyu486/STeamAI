@@ -132,6 +132,7 @@ func TestMemberWindowPipeRejectsRequestsOutsideTheContract(t *testing.T) {
 		{"外部会话", head + `,"sessionId":"other"}`, "unknown field"},
 		{"续聊选项不是布尔值", head + `,"continue":"other"}`, "bool"},
 		{"模式冲突", head + `,"continue":true,"newSession":true}`, "互斥"},
+		{"窗口请求不能自称已关旧班", head + `,"afterHandoff":true}`, "unknown field"},
 		{"命令", head + `,"exe":"placeholder.exe","args":["--flag"]}`, "unknown field"},
 		{"环境", head + `,"env":["X=1"]}`, "unknown field"},
 		{"不是对象", `["static-analysis"]`, ""},

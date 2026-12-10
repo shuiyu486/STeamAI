@@ -35,7 +35,12 @@ var (
 )
 
 const (
-	memberInitialPrompt = "读取当前目录 CLAUDE.md 与父级 case 规则；有交接先核对并回报接手断点，按原任务的下一步或暂停条件办理。"
+	memberFiles         = "读取当前目录 CLAUDE.md 与项目规则 ../../CLAUDE.md。"
+	memberHandoffGuide  = "../../../.claude/skills/steamai/SKILL.md 的「现有项目：接班与换班」"
+	memberInitialPrompt = memberFiles + "接替旧班时，按 " + memberHandoffGuide + " 核对本成员断点并回报；首次建员按本单办理。"
+	memberHandoffPrompt = "这是原成员的接班，不是首次建员。" + memberFiles + "按 " + memberHandoffGuide + " 找到本席获准的断点并回报；找不到就说明缺口，换班不解除暂停。"
+	// 仅供关旧成功后的内部标签启动，不是 __open-member 或窗口管道的选项。
+	memberHandoffMode = "--after-handoff"
 	// 只指向该项目自己的文件，不把某一版分工规则或批量上限写进启动器。
 	commanderRoleHint = "本会话是 Commander。项目建成后，接班、续聊、压缩、遇阻、交卷或准备等待，或就同一细节连续多轮、答完一轮时，读 .steamai-vnext/CLAUDE.md 的协作章程和交接，核对尚未派出的交付；排障前的分工、采信成员结论前的核验及开发前的复用判断见本项目 .claude/skills/steamai/SKILL.md，子 agent 按本项目约定使用。"
 	memberRoleHint    = "本会话是正式成员。上下文压缩或续聊后动手前，按 ./CLAUDE.md 核对当前任务，子 agent 约定见 ../../CLAUDE.md 的协作章程。新做功能前的复用判断见 ../../pack-snapshot/common/policies/agent-team.md。"
@@ -56,11 +61,12 @@ const (
 
 // 窗口请求只指向本项目一个已有成员；命令、目录、Claude 配置域和信任选项均不能由请求指定。
 type memberWindowRequest struct {
-	CaseID     string `json:"caseId"`
-	Name       string `json:"name"`
-	Tier       string `json:"tier"`
-	Continue   bool   `json:"continue,omitempty"` // 普通重开也显式发送，已运行的旧启动器同样能接回原聊天。
-	NewSession bool   `json:"newSession,omitempty"`
+	CaseID       string `json:"caseId"`
+	Name         string `json:"name"`
+	Tier         string `json:"tier"`
+	Continue     bool   `json:"continue,omitempty"` // 普通重开也显式发送，已运行的旧启动器同样能接回原聊天。
+	NewSession   bool   `json:"newSession,omitempty"`
+	afterHandoff bool   // 只由本次已核实的关旧路径设置，不经窗口管道传递。
 }
 
 type processSpec struct {
@@ -439,7 +445,11 @@ func (a *app) openCommander(entry string) error {
 	if err != nil {
 		return err
 	}
-	args := tiers.claudeArgs(tierHigh, commanderRoleHint)
+	hint := commanderRoleHint
+	if state == caseCurrent && entry == "/steamai" {
+		hint += " 本次从已建项目开新上下文，不是续聊。接班入口在本项目 .claude/skills/steamai/SKILL.md 的「现有项目：接班与换班」。"
+	}
+	args := tiers.claudeArgs(tierHigh, hint)
 	if entry == "--continue" || entry == "--resume" {
 		// 续用聊天历史，但不要让那段历史的首轮提示覆盖本次传入的角色导航。
 		args = append(args, "--system-prompt-snapshot", "off")
@@ -598,7 +608,7 @@ func (a *app) handoffMember(args []string) error {
 	if err := retireMemberForHandoff(root, name, args[1]); err != nil {
 		return err
 	}
-	if err := a.launchValidatedMember(root, member, memberWindowRequest{Name: name, Tier: tier, NewSession: true}, tiers, os.Getenv("CLAUDE_CONFIG_DIR")); err != nil {
+	if err := a.launchValidatedMember(root, member, memberWindowRequest{Name: name, Tier: tier, afterHandoff: true}, tiers, os.Getenv("CLAUDE_CONFIG_DIR")); err != nil {
 		return fmt.Errorf("旧成员已退出，新标签未确认打开；先核对现状，不要重放换班：%w", err)
 	}
 	fmt.Fprintf(a.stdout, "成员 %s 的旧会话已退出，已请求新标签；核对新会话接手断点后再报换班完成。\n", name)
@@ -659,9 +669,12 @@ func (a *app) launchValidatedMember(caseRoot string, member processSpec, req mem
 		}
 	}
 	args := []string{"__member-session", "--config-dir", configDir, "--tier", req.Tier, "--high", tiers.High, "--standard", tiers.Standard, req.Name}
-	if req.NewSession {
+	switch {
+	case req.afterHandoff:
+		args = append(args, memberHandoffMode)
+	case req.NewSession:
 		args = append(args, "--new-session")
-	} else {
+	default:
 		args = append(args, "--continue")
 	}
 	return a.platform.OpenVisible(processSpec{
@@ -675,12 +688,23 @@ func (a *app) launchValidatedMember(caseRoot string, member processSpec, req mem
 // WezTerm tab 从 server 继承环境；在 pane 内重新清洗，避免正式会话被判为嵌套。
 // 此内部入口只启动已校验的成员，不接受任意命令或环境变量载荷。
 func (a *app) memberSession(args []string) error {
-	// 旧窗口入口没有模式参数时同样按重开处理，只有明确的新会话才能发送首次任务。
-	newSession := len(args) == 10 && args[9] == "--new-session"
-	if (len(args) != 9 && !(len(args) == 10 && (newSession || args[9] == "--continue"))) || args[0] != "--config-dir" || (args[1] != "-" && !filepath.IsAbs(args[1])) ||
+	if (len(args) != 9 && len(args) != 10) || args[0] != "--config-dir" || (args[1] != "-" && !filepath.IsAbs(args[1])) ||
 		args[2] != "--tier" || (args[3] != tierHigh && args[3] != tierStandard) ||
 		args[4] != "--high" || !validModelAlias(args[5]) || args[6] != "--standard" || !validModelAlias(args[7]) {
 		return errors.New("内部成员会话参数无效")
+	}
+	// 兼容没有模式参数的旧启动器：普通重开只续聊，不注入任何开工或接班词。
+	var prompt string
+	if len(args) == 10 {
+		switch args[9] {
+		case "--continue":
+		case "--new-session":
+			prompt = memberInitialPrompt
+		case memberHandoffMode:
+			prompt = memberHandoffPrompt
+		default:
+			return errors.New("内部成员会话参数无效")
+		}
 	}
 	// 以父进程启动时的偏好为准，不从 WezTerm server 的环境或磁盘再次取值。
 	caseRoot, spec, err := a.memberProcess(args[8])
@@ -689,8 +713,8 @@ func (a *app) memberSession(args []string) error {
 	}
 	tiers := modelTiers{High: args[5], Standard: args[7]}
 	spec.Args = append(tiers.claudeArgs(args[3], memberRoleHint), "--name", args[8])
-	if newSession {
-		spec.Args = append(spec.Args, memberInitialPrompt)
+	if prompt != "" {
+		spec.Args = append(spec.Args, prompt)
 	} else {
 		spec.Args = append(spec.Args, "--system-prompt-snapshot", "off", "--continue")
 	}

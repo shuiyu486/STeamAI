@@ -124,12 +124,17 @@ func TestRetireMemberChecksOriginalTabAndDirectory(t *testing.T) {
 	}
 }
 
-// 关旧后开窗失败不是换班成功，也不能偷偷把下一次普通重开改成新对话。
-func TestMemberHandoffWindowFailureKeepsReopenModesDistinct(t *testing.T) {
+// 关旧的结果只属于这次换班，不得改变以后普通重开的语义。
+func TestMemberHandoffKeepsLaunchModesDistinct(t *testing.T) {
+	t.Run("新标签收到接班入口", func(t *testing.T) { checkMemberHandoffLaunch(t, nil) })
+	t.Run("开窗失败不补发", func(t *testing.T) { checkMemberHandoffLaunch(t, errors.New("fixture: window not opened")) })
+}
+
+func checkMemberHandoffLaunch(t *testing.T, launchErr error) {
+	t.Helper()
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	root, dir := prepareTrustedMemberCase(t, "worker")
-	launchErr := errors.New("fixture: window not opened")
 	p := &fakePlatform{supported: true, visibleErr: launchErr}
 	a := testApp(t, p, root, makeFakeExecutable(t, "claude.exe"))
 	var output bytes.Buffer
@@ -165,13 +170,24 @@ func TestMemberHandoffWindowFailureKeepsReopenModesDistinct(t *testing.T) {
 		return `[` + commander + `]`, "", nil
 	})
 	err = a.run([]string{"__handoff-member", "--ready", receipt, "worker"})
-	if !errors.Is(err, launchErr) || !strings.Contains(err.Error(), "旧成员已退出，新标签未确认打开") || output.Len() != 0 {
-		t.Fatalf("开窗失败却没有如实报告: %v, %q", err, output.String())
-	}
-	if len(*calls) != 2 || len(p.visible) != 1 || !slices.Contains(p.visible[0].Args, "--new-session") || len(p.attached) != 0 {
+	if len(*calls) != 2 || len(p.visible) != 1 || !slices.Contains(p.visible[0].Args, memberHandoffMode) || len(p.attached) != 0 {
 		t.Fatalf("换班应只请求一次新会话: cli=%d, visible=%v, attached=%v", len(*calls), p.visible, p.attached)
 	}
 	release()
+	if launchErr == nil {
+		if err != nil || !strings.Contains(output.String(), "核对新会话接手断点后再报换班完成") {
+			t.Fatalf("未准确报告换班进展: %v, %q", err, output.String())
+		}
+		if err := a.run(p.visible[0].Args); err != nil {
+			t.Fatal(err)
+		}
+		got := p.attached[0]
+		if got.Dir != dir || !slices.Contains(got.Args, memberHandoffPrompt) || !strings.Contains(memberHandoffPrompt, "不是首次建员") || !strings.Contains(memberHandoffPrompt, memberHandoffGuide) || slices.Contains(got.Args, "--continue") || slices.Contains(got.Args, memberInitialPrompt) || slices.Contains(got.Args, memberHandoffMode) {
+			t.Fatalf("接班者未从原目录收到独立的接班提示：%q, %q", got.Dir, got.Args)
+		}
+	} else if !errors.Is(err, launchErr) || !strings.Contains(err.Error(), "旧成员已退出，新标签未确认打开") || output.Len() != 0 {
+		t.Fatalf("开窗失败却没有如实报告: %v, %q", err, output.String())
+	}
 	p.visibleErr = nil
 	for _, tc := range []struct {
 		args  []string
@@ -187,7 +203,7 @@ func TestMemberHandoffWindowFailureKeepsReopenModesDistinct(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := p.attached[len(p.attached)-1]
-		if got.Dir != dir || slices.Contains(got.Args, "--continue") == tc.fresh || slices.Contains(got.Args, memberInitialPrompt) != tc.fresh {
+		if got.Dir != dir || slices.Contains(got.Args, "--continue") == tc.fresh || slices.Contains(got.Args, memberInitialPrompt) != tc.fresh || slices.Contains(got.Args, memberHandoffPrompt) {
 			t.Fatalf("%q 的实际 Claude 请求与指定模式不符: %q, %q", tc.args, got.Dir, got.Args)
 		}
 	}

@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// upgradeHandoffSection 是新模板末尾的交接段正文（不含其前的空行）；旧模板没有这一段。
+// 夹具保留历史版本的交接提示；升级应保留项目自己的断点，不用当前模板替换它。
 const upgradeHandoffSection = "## Commander 交接\n\n（由 Commander 随重要可见变化整体覆盖更新；接班以实际文件为准。）\n"
 
 // upgradeTemplate 生成与真实 case 模板同构的合成模板：Case 边界与 roster 带占位符，

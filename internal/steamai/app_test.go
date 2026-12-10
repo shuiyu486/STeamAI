@@ -141,6 +141,10 @@ func TestCommanderLaunchUsesFreshAndCurrentSkillSources(t *testing.T) {
 					t.Fatalf("Commander 启动或续聊缺少章程与未完交付导航 %q: %v", phrase, got.Args)
 				}
 			}
+			wantTakeover := test.prepare != nil && len(test.cliArgs) == 0
+			if strings.Contains(got.Args[3], "开新上下文，不是续聊") != wantTakeover || strings.Contains(got.Args[3], "SKILL.md 的「现有项目：接班与换班」") != wantTakeover {
+				t.Fatalf("%s 的开新接班导航不符：%q", test.name, got.Args[3])
+			}
 			if strings.Contains(got.Args[3], "本会话是正式成员") {
 				t.Fatalf("Commander 启动混入成员导航: %v", got.Args)
 			}
@@ -290,6 +294,13 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 	}
 	memberArgs := []string{"--name", "static-analysis", memberInitialPrompt, "--add-dir", caseRoot}
 	assertRoleLaunch(t, p.attached[0].Args, "sonnet", "opus", "sonnet", memberArgs)
+	skillRel, err := filepath.Rel(p.attached[0].Dir, filepath.Join(caseRoot, ".claude", "skills", "steamai", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(p.attached[0].Args[6], filepath.ToSlash(skillRel)+" 的「现有项目：接班与换班」") {
+		t.Fatalf("新成员从实际 cwd 无法定位项目内换班说明：%q", p.attached[0].Args[6])
+	}
 	hint := p.attached[0].Args[3]
 	if !strings.Contains(hint, "本会话是正式成员") || !strings.Contains(hint, "压缩") || !strings.Contains(hint, " ./CLAUDE.md ") || !strings.Contains(hint, " ../../CLAUDE.md ") || !strings.Contains(hint, "复用判断见 ../../pack-snapshot/common/policies/agent-team.md") {
 		t.Fatalf("成员会话缺少压缩后的成员与 case 入口: %s", hint)
@@ -341,6 +352,8 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 		{"__member-session", "--config-dir", "-", "--tier", "high", "--high", "sonnet", "--standard", "haiku", "../escape"},
 		{"__member-session", "--config-dir", "-", "--tier", "high", "--high", "sonnet", "--standard", "haiku", "static-analysis", "--trust-workspace"},
 		{"__member-session", "--config-dir", "-", "--tier", "high", "--high", "sonnet", "--standard", "haiku", "static-analysis", "--continue", "--new-session"},
+		{"__member-session", "--config-dir", "-", "--tier", "high", "--high", "sonnet", "--standard", "haiku", "static-analysis", "--continue", memberHandoffMode},
+		{"__open-member", memberHandoffMode, "static-analysis"},
 	} {
 		if err := a.run(args); err == nil {
 			t.Fatalf("invalid pane helper accepted: %v", args)

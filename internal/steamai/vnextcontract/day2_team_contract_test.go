@@ -86,11 +86,11 @@ func TestTakeoverAndOwnershipKeepCoreInvariants(t *testing.T) {
 		t.Fatalf("case 模板预填了交接内容: %q", body)
 	}
 
-	for _, required := range []string{"按此刻能交付什么定 owner", "不按预估时长", "整体覆盖更新"} {
+	for _, required := range []string{"按此刻能交付什么定 owner", "不按预估时长", "保留仍生效的全案决定和各线断点"} {
 		assertContains(t, caseTemplate, required, "case template")
 	}
 	assertContains(t, caseTemplate, "只换该成员", "named member handoff after resume or project upgrade")
-	for _, required := range []string{"交接到新会话", "交接已保存", "只能从已保存的事实恢复", "`.steamai-vnext/CLAUDE.md`", heading, "重要可见变化整体覆盖更新"} {
+	for _, required := range []string{"交接到新会话", "交接已保存", "只能从已保存的事实恢复", "`.steamai-vnext/CLAUDE.md`", heading, "以现有交接为底稿"} {
 		assertContains(t, skill, required, "SKILL.md")
 	}
 }
