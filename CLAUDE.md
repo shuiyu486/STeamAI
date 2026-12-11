@@ -61,7 +61,7 @@ Commander 与正式成员都运行在 Claude Code 中，是具有 LLM 推理、�
 
 - 日常入口是目标目录中的 `steamai`。Fresh 时 native shell 以 case cwd 启动 `claude --model <high 档当前别名> "/steamai" --add-dir <CANONICAL_SOURCE>`（positional `/steamai` 位于 `--add-dir` 之前）；current case 启动 `claude --model <high 档当前别名> "/steamai"`，不加入 source。别名来自本机两档配置并由 Claude Code 按用户配置解析，已有会话不被强制切换。
 - 从同一项目根用 `steamai -r`（`--resume`）选择历史，或用 `steamai -c`（`--continue`）接最近对话。两者复用 Commander 启动边界与互斥，不再发送 `/steamai`。无参 `steamai` 开新上下文，不搬旧聊天。主动换班时，用户只需对旧 Commander 说「交接到新会话」；它保存尚在对话里的决定与工作断点并回报成功后，用户直接关闭、在项目根重新运行即可。未交接就关闭时，新 Commander 只能从项目说明、成员任务及实际产物恢复，不猜测、不重放。STeamAI 不另建会话索引。
-- source checkout 本身不是 case。`.steamai-vnext/` 完全不存在才是 fresh；完整深验通过才是 current；partial、来源不明或冲突均 fail-closed，不 repair/rollback/迁移/删除用户文件。
+- source checkout 本身不是 case。`.steamai-vnext/` 完全不存在才是 fresh。启动只拦认不出的目录：`.steamai-vnext/` 或 `pack-snapshot/snapshot.yml` 缺失、不是普通目录和文件，或内容不是本版认得的 snapshot；以及留着 `.upgrade-pending`（上次更新未收尾）。其余检查结果不拦 Commander：固定包、项目 skill 与合同同记录不一致，框架目录或文件缺失，项目说明的身份行、Case 边界、名单表或成员目录有问题，active 成员超过上限——都逐条打印并写进本次会话提示，由 Commander 处理，修正前不比较也不应用框架更新。完全核对仍用于框架更新、learning、评测与 `steamai check`。成员启动另要求名单表与人数可用且该成员已登记；成员工作区里的文件和链接不参与核对。STeamAI 不 repair/rollback/迁移/删除用户文件。
 - Fresh preview 以 canonical working tree 当前实际 bytes 为 authority，stage-0 index 定义 current tracked path/mode，HEAD 只作历史 anchor。确认绑定 source records、target action/pre-state、case facts 与全部 writes。
 - Apply 在同卷 sibling staging 中完整生成并验证 state tree，先 no-replace 发布并重验 project-local skill，最后发布包含 marker 的 `.steamai-vnext/`。
 - 初始化把 selected pack（主包）、可选一个不同的辅助 pack 与完整 `common/**` 一次物化为 case-pinned snapshot；common 只复制一次，payload digest 覆盖全部所选包的排序 path、Git mode/blob、bytes 与 SHA-256。辅助只作按需方法来源，不扩大授权、团队或 learning destination；经验仍只回主 pack。current case 不随 canonical checkout 自动更新，不补装辅助包。

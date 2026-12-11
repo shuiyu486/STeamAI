@@ -174,7 +174,10 @@ func TestCurrentCaseRejectsMalformedSnapshotMarker(t *testing.T) {
 	}
 }
 
-func TestCurrentAuxPackCorruptionFailsClosedBeforeLaunch(t *testing.T) {
+// 固定包内容被改动或损坏时不再把人锁在项目外：Commander 照常打开并拿到具体文件名；
+// 需要完全核对的入口（check、learning、评测、框架更新）仍然拒绝。
+func TestPackedContentDriftOpensWithNoteAndKeepsStrictChecks(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
 	for _, pack := range []string{"fixture-pack", "aux-pack"} {
 		t.Run(pack, func(t *testing.T) {
 			root := t.TempDir()
@@ -185,11 +188,34 @@ func TestCurrentAuxPackCorruptionFailsClosedBeforeLaunch(t *testing.T) {
 			}
 			p := &fakePlatform{supported: true}
 			a := testApp(t, p, root, makeFakeExecutable(t, "claude.exe"))
-			if err := a.run(nil); !errors.Is(err, errPartialCase) {
-				t.Fatalf("损坏 %s 未 fail-closed: %v", pack, err)
+			var out bytes.Buffer
+			a.stdout = &out
+			for _, args := range [][]string{nil, {"-r"}, {"-c"}} {
+				if err := a.run(args); err != nil {
+					t.Fatalf("固定包损坏时不该拒绝打开项目 %v: %v", args, err)
+				}
+				prompt := p.attached[len(p.attached)-1].Args[3]
+				for _, want := range []string{"启动器检查：项目照常打开", "packs/" + pack + "/router.md", "处理前不更新框架"} {
+					if !strings.Contains(prompt, want) {
+						t.Fatalf("启动提示没有指出具体文件 %q: %q", want, prompt)
+					}
+				}
+				if strings.Contains(prompt, "corrupt") || strings.Contains(out.String(), "corrupt") {
+					t.Fatal("启动提示带出了文件正文")
+				}
 			}
-			if len(p.attached) != 0 {
-				t.Fatal("损坏的 case 启动了 Claude")
+			if len(p.attached) != 3 {
+				t.Fatalf("固定包损坏时启动次数 = %d", len(p.attached))
+			}
+			out.Reset()
+			if err := a.run([]string{"check"}); err == nil || !strings.Contains(out.String(), "packs/"+pack+"/router.md") || strings.Contains(out.String(), "corrupt") {
+				t.Fatalf("check 没有指出被改动的文件: %v\n%s", err, out.String())
+			}
+			if state, _, err := inspectProject(root); err == nil || state != casePartial {
+				t.Fatalf("需要完全核对的入口不应接受被改动的固定包: %v", err)
+			}
+			if len(p.attached) != 3 {
+				t.Fatal("只读检查启动了会话")
 			}
 		})
 	}
@@ -510,8 +536,18 @@ func TestOpeningFourthMemberUsesProjectLimit(t *testing.T) {
 	if err := os.WriteFile(path, tight, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.run([]string{"check"}); err == nil || !strings.Contains(err.Error(), "4+0 超过本项目上限 3+1") {
-		t.Fatalf("只读检查未说明哪个项目上限被超过：%v", err)
+	var out bytes.Buffer
+	a.stdout = &out
+	if err := a.run([]string{"check"}); err == nil || !strings.Contains(out.String(), "4+0 超过本项目上限 3+1") {
+		t.Fatalf("只读检查未说明哪个项目上限被超过：%v\n%s", err, out.String())
+	}
+	// 超额只挡成员，不挡 Commander：能改名单的主会话必须进得来。
+	opened := len(p.attached)
+	if err := a.run([]string{"-c"}); err != nil || len(p.attached) != opened+1 {
+		t.Fatalf("超额时 Commander 打不开: %v", err)
+	}
+	if prompt := p.attached[opened].Args[3]; !strings.Contains(prompt, "【暂不启动成员】active 正式成员 4+0 超过本项目上限 3+1") {
+		t.Fatalf("Commander 启动提示没有带上超额说明: %q", prompt)
 	}
 	// 父端新请求与已经拿到命令的 pane 都必须按当前项目的额度重新检查。
 	for _, args := range [][]string{{"__open-member", "four"}, {"__open-member", "--continue", "four"}, p.visible[1].Args} {
@@ -519,8 +555,92 @@ func TestOpeningFourthMemberUsesProjectLimit(t *testing.T) {
 			t.Fatalf("超额团队仍可启动 %v", args)
 		}
 	}
-	if len(p.visible) != 2 || len(p.attached) != 2 {
+	if len(p.visible) != 2 || len(p.attached) != opened+1 {
 		t.Fatal("超额后仍发起了窗口或 Claude 调用")
+	}
+}
+
+// 名单和成员目录由 Commander 维护，对不上时不再把整个项目判成不可用：Commander 照常打开并拿到
+// 逐条说明；成员启动只受名单和人数约束，框架目录缺失也只是提示。
+func TestTeamBookkeepingOpensCommanderAndOnlyGatesMembers(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	root := t.TempDir()
+	materializeCurrentCaseFixture(t, root, "worker")
+	p := &fakePlatform{supported: true}
+	a := testApp(t, p, root, makeFakeExecutable(t, "claude.exe"))
+	var out bytes.Buffer
+	a.stdout = &out
+	markerPath := filepath.Join(root, ".steamai-vnext", "CLAUDE.md")
+	marker, err := os.ReadFile(markerPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 多出一个没登记的成员目录、少一个框架的空目录：照常打开，逐条点名。
+	ghost := filepath.Join(root, ".steamai-vnext", "members", "ghost")
+	if err := os.Mkdir(ghost, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	reviews := filepath.Join(root, ".steamai-vnext", "reviews")
+	if err := os.Remove(reviews); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.run([]string{"-c"}); err != nil {
+		t.Fatalf("名单和目录对不上时不该拒绝打开项目: %v", err)
+	}
+	prompt := p.attached[0].Args[3]
+	for _, want := range []string{"members/ghost 没有登记在「当前团队」表", ".steamai-vnext/reviews"} {
+		if !strings.Contains(prompt, want) || !strings.Contains(out.String(), want) {
+			t.Fatalf("没有点名 %q\n提示: %q\n控制台: %s", want, prompt, out.String())
+		}
+	}
+	if strings.Contains(prompt, "\n【暂不启动成员】") {
+		t.Fatalf("成员目录对不上不该挡名单内的成员: %q", prompt)
+	}
+	if err := a.run([]string{"__open-member", "--continue", "ghost"}); err == nil || !strings.Contains(err.Error(), "ghost 没有登记") {
+		t.Fatalf("未登记的目录不应被当成成员启动: %v", err)
+	}
+	if err := a.run([]string{"__open-member", "--continue", "worker"}); err != nil {
+		t.Fatalf("名单内的成员被别的目录问题挡住: %v", err)
+	}
+	if state, _, err := inspectProject(root); err == nil || state != casePartial {
+		t.Fatalf("需要完全核对的入口不应放过名单与目录不一致: %v", err)
+	}
+	if err := os.Mkdir(reviews, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(ghost); err != nil {
+		t.Fatal(err)
+	}
+
+	// 名单行写错时人数算不准，所以不开成员；Commander 仍然照常打开，并拿到是哪一行。
+	bad := strings.Replace(string(marker), "| worker | execution | active |", "| worker | execution | Active |", 1)
+	if bad == string(marker) {
+		t.Fatal("夹具里没有 worker 的 active 行")
+	}
+	if err := os.WriteFile(markerPath, []byte(bad), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.run([]string{"__open-member", "--continue", "worker"}); err == nil || !strings.Contains(err.Error(), "worker）Durable state 应为 active") {
+		t.Fatalf("名单行有错时不应开成员: %v", err)
+	}
+	opened := len(p.attached)
+	if err := a.run(nil); err != nil || len(p.attached) != opened+1 {
+		t.Fatalf("名单行写错时 Commander 打不开: %v", err)
+	}
+	if prompt := p.attached[opened].Args[3]; !strings.Contains(prompt, "\n【暂不启动成员】") || !strings.Contains(prompt, "worker）Durable state 应为 active") {
+		t.Fatalf("启动提示没有指出是哪一行: %q", prompt)
+	}
+
+	// 改回来之后一切照旧。
+	if err := os.WriteFile(markerPath, marker, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.run([]string{"check"}); err != nil {
+		t.Fatalf("改回名单后检查仍不通过: %v", err)
+	}
+	if err := a.run([]string{"__open-member", "--continue", "worker"}); err != nil {
+		t.Fatal(err)
 	}
 }
 

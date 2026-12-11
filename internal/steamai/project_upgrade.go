@@ -35,19 +35,47 @@ func (a *app) checkProject(args []string) error {
 	if err != nil {
 		return err
 	}
-	state, id, err := inspectProject(root)
+	state, id, notes, err := inspectLaunch(root)
 	if err != nil {
 		return err
 	}
 	if state == caseFresh {
 		return errors.New("当前目录没有 .steamai-vnext，不是已建项目；未初始化或改动任何文件")
 	}
+	if len(notes) > 0 {
+		if _, err := fmt.Fprintf(a.stdout, "项目可以照常打开，但检查未通过，有 %d 处需要 Commander 处理：\n", len(notes)); err != nil {
+			return err
+		}
+		for _, note := range notes {
+			if _, err := fmt.Fprintf(a.stdout, " - %s\n", note.Text); err != nil {
+				return err
+			}
+		}
+	}
 	aux := id.AuxPack
 	if aux == "" {
 		aux = "无"
 	}
-	_, err = fmt.Fprintf(a.stdout, "项目框架完整。主包：%s；辅助包：%s\n正式成员上限（执行+审查）：%s\n来源提交（历史锚）：%s\n固定框架来源摘要：%s\n固定包内容摘要：%s\n只检查了本项目文件，没有检查会话或业务程序。要与本机框架比较：steamai upgrade\n", id.Pack, aux, id.TeamLimit, id.Revision, id.SourceDigest, id.PayloadDigest)
-	return err
+	limit := id.TeamLimit
+	if limit == "" {
+		limit = "无法识别（见上面的问题）"
+	}
+	status := "项目框架完整。"
+	if len(notes) > 0 {
+		status = ""
+	}
+	_, err = fmt.Fprintf(a.stdout, "%s主包：%s；辅助包：%s\n正式成员上限（执行+审查）：%s\n来源提交（历史锚）：%s\n固定框架来源摘要：%s\n固定包内容摘要：%s\n只检查了本项目文件，没有检查会话或业务程序。要与本机框架比较：steamai upgrade\n", status, id.Pack, aux, limit, id.Revision, id.SourceDigest, id.PayloadDigest)
+	if err != nil {
+		return err
+	}
+	if len(notes) > 0 {
+		_, err = fmt.Fprintln(a.stdout, "处理完后再运行一次；全部通过才显示「项目框架完整」。")
+		if err != nil {
+			return err
+		}
+		return errors.New("检查未通过：项目可以照常打开，请先处理上面列出的问题")
+	}
+	return nil
 }
 
 func (a *app) upgradeProject(args []string) error {

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/shuiyu486/STeamAI/internal/steamai/casebootstrap"
@@ -433,7 +434,7 @@ func (a *app) openCommander(entry string) error {
 		return fmt.Errorf("建立 Commander 单实例保护: %w", err)
 	}
 	defer lease.release()
-	state, current, err := inspectProject(caseRoot)
+	state, current, notes, err := inspectLaunch(caseRoot)
 	if err != nil {
 		return err
 	}
@@ -448,6 +449,9 @@ func (a *app) openCommander(entry string) error {
 	hint := commanderRoleHint
 	if state == caseCurrent && entry == "/steamai" {
 		hint += " 本次从已建项目开新上下文，不是续聊。接班入口在本项目 .claude/skills/steamai/SKILL.md 的「现有项目：接班与换班」。"
+	}
+	if len(notes) > 0 {
+		hint += launchNotesHint(notes)
 	}
 	args := tiers.claudeArgs(tierHigh, hint)
 	if entry == "--continue" || entry == "--resume" {
@@ -467,6 +471,11 @@ func (a *app) openCommander(entry string) error {
 			return err
 		}
 		args = append(args, "--add-dir", source)
+	} else if len(notes) > 0 {
+		// 有待处理问题时项目照常打开。框架更新要求完全核对通过，所以这次不比较、不提问。
+		if err := reportLaunchNotes(a.stdout, notes); err != nil {
+			return err
+		}
 	} else if a.upgradeConsole(a.stdin, a.stdout) {
 		if err := a.offerProjectUpgrade(caseRoot, identity, current.Roster); err != nil {
 			return err
@@ -497,6 +506,32 @@ func (tiers modelTiers) claudeArgs(tier, roleHint string) []string {
 		"启动正式成员传 --tier high 或 --tier standard。原生子 agent 默认显式传 model=%[2]s；确需高档时传 model=%[1]s，不传 high/standard 作为模型名。"+
 		"用户更具体的选择和维护验收预算仍优先。", tiers.High, tiers.Standard)
 	return []string{"--model", model, "--append-system-prompt", policy + "\n" + roleHint}
+}
+
+// 启动时查到的问题不拦门：打印在控制台并写进本次会话提示，由 Commander 对照处理。
+func launchNotesHint(notes []casebootstrap.LaunchNote) string {
+	var text strings.Builder
+	fmt.Fprintf(&text, "\n启动器检查：项目照常打开，但有 %d 处问题（见下）。它们不耽误回答用户；处理前不更新框架、不回流经验、不做评测，标【暂不启动成员】的修正前不要启动成员。名单和人数按 .steamai-vnext/CLAUDE.md 的「当前团队」核对，改完运行 steamai check 确认。\n", len(notes))
+	for _, note := range notes {
+		if note.BlocksMembers {
+			fmt.Fprintf(&text, "【暂不启动成员】%s\n", note.Text)
+		} else {
+			fmt.Fprintf(&text, "%s\n", note.Text)
+		}
+	}
+	return text.String()
+}
+
+func reportLaunchNotes(out io.Writer, notes []casebootstrap.LaunchNote) error {
+	if _, err := fmt.Fprintf(out, "项目照常打开。启动时查到 %d 处需要 Commander 处理的问题，已写进本次会话提示；处理前不检查框架更新：\n", len(notes)); err != nil {
+		return err
+	}
+	for _, note := range notes {
+		if _, err := fmt.Fprintf(out, " - %s\n", note.Text); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type memberLaunch struct {
@@ -753,12 +788,21 @@ func (a *app) memberProcessAt(caseRoot, name string) (processSpec, error) {
 	if _, reserved := windowsReservedNames[strings.ToLower(name)]; reserved {
 		return fail(errors.New("成员名称是 Windows 保留名称"))
 	}
-	state, err := inspectCase(caseRoot)
+	state, current, notes, err := inspectLaunch(caseRoot)
 	if err != nil {
 		return fail(err)
 	}
 	if state != caseCurrent {
-		return fail(errors.New("只能从完整 current case 启动成员"))
+		return fail(errors.New("只能从已建的 STeamAI 项目启动成员"))
+	}
+	// 框架文件的问题不影响成员。名单或人数不可靠时不开成员：是否放行要按这两样判断。
+	for _, note := range notes {
+		if note.BlocksMembers {
+			return fail(fmt.Errorf("%s；修正前不启动成员", note.Text))
+		}
+	}
+	if !slices.ContainsFunc(current.Roster, func(member casebootstrap.RosterMember) bool { return member.Name == name }) {
+		return fail(fmt.Errorf("成员 %s 没有登记在 .steamai-vnext/CLAUDE.md 的「当前团队」表；先由 Commander 登记", name))
 	}
 	memberRoot := filepath.Join(caseRoot, ".steamai-vnext", "members", name)
 	if !pathWithin(memberRoot, filepath.Join(caseRoot, ".steamai-vnext", "members")) {
@@ -819,32 +863,61 @@ func rejectCaseInsideSource(caseRoot, source string) error {
 	return nil
 }
 
+// inspectCase 是 Fresh、learning 和评测入口用的完全核对：项目有任何待处理问题都按 partial 处理。
 func inspectCase(root string) (caseState, error) {
 	state, _, err := inspectProject(root)
 	if errors.Is(err, errPartialCase) {
-		return casePartial, nil // 保持启动器既有的 partial 语义；check 单独说明原因。
+		return casePartial, nil
 	}
 	return state, err
 }
 
+// statePresent 判断目录里有没有 STeamAI 状态目录；完全不存在才是 fresh，其余交给各自的深验。
+func statePresent(root string) (bool, error) {
+	if err := requirePlainDirectory(root); err != nil {
+		return false, fmt.Errorf("case 根目录无效: %w", err)
+	}
+	return pathExists(filepath.Join(root, ".steamai-vnext"))
+}
+
+// inspectProject 完全核对：Fresh、learning 和评测入口用它，任何一条待处理问题都按 partial 处理。
 func inspectProject(root string) (caseState, casebootstrap.CurrentIdentity, error) {
 	var id casebootstrap.CurrentIdentity
-	if err := requirePlainDirectory(root); err != nil {
-		return casePartial, id, fmt.Errorf("case 根目录无效: %w", err)
-	}
-	stateExists, err := pathExists(filepath.Join(root, ".steamai-vnext"))
+	present, err := statePresent(root)
 	if err != nil {
 		return casePartial, id, err
 	}
-	if !stateExists {
+	if !present {
 		// 孤立 skill 的冲突仍由 Fresh exact preview 裁决。
 		return caseFresh, id, nil
 	}
 	id, err = casebootstrap.InspectCurrent(root)
 	if err != nil {
-		return casePartial, id, fmt.Errorf("%w：%s", errPartialCase, casebootstrap.CurrentIssue(err))
+		return casePartial, id, partialIssue(err)
 	}
 	return caseCurrent, id, nil
+}
+
+// inspectLaunch 供打开 Commander、成员和 check 使用：认得出本项目就放行，其余问题点名交给 Commander。
+func inspectLaunch(root string) (caseState, casebootstrap.CurrentIdentity, []casebootstrap.LaunchNote, error) {
+	var id casebootstrap.CurrentIdentity
+	present, err := statePresent(root)
+	if err != nil {
+		return casePartial, id, nil, err
+	}
+	if !present {
+		return caseFresh, id, nil, nil
+	}
+	var notes []casebootstrap.LaunchNote
+	id, notes, err = casebootstrap.InspectLaunch(root)
+	if err != nil {
+		return casePartial, id, nil, partialIssue(err)
+	}
+	return caseCurrent, id, notes, nil
+}
+
+func partialIssue(err error) error {
+	return fmt.Errorf("%w：%s", errPartialCase, casebootstrap.CurrentIssue(err))
 }
 
 func pathExists(path string) (bool, error) {

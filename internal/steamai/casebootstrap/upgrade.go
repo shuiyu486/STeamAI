@@ -115,7 +115,11 @@ func planUpgrade(git, source, root, physicalID string) (upgradePlan, error) {
 	var checked currentSnapshot
 	id, err := inspectCurrent(root, false, &checked)
 	if err != nil {
-		return p, fmt.Errorf("只能更新完整的已建项目，检查未通过：%s；不会用新版覆盖现状", CurrentIssue(err))
+		message := fmt.Sprintf("只能更新完全核对通过的已建项目，这次没通过：%s；不会用新版覆盖现状", IssueDetail(err))
+		if _, notes, launchErr := InspectLaunch(root); launchErr == nil && len(notes) > 0 {
+			message += "。项目仍可照常打开，由 Commander 处理上述问题后再试"
+		}
+		return p, errors.New(message)
 	}
 	p.members = id.Roster
 	frozen, err := freezeSource(git, source, id.Pack, id.AuxPack)
