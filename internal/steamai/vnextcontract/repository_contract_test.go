@@ -86,6 +86,13 @@ func TestRepositoryHasOnlyTheNativeWindowsProductShell(t *testing.T) {
 		"internal/steamai/casebootstrap/upgrade_publish.go":         true,
 		"internal/steamai/casebootstrap/upgrade_publish_windows.go": true,
 		"internal/steamai/casebootstrap/upgrade_publish_other.go":   true,
+
+		// 说明文件字符数的只读报数，以及 Commander 显式发起的旧交接归档（同卷原子替换）。
+		"internal/steamai/handoff_archive.go":                       true,
+		"internal/steamai/casebootstrap/docsize.go":                 true,
+		"internal/steamai/casebootstrap/handoff_archive.go":         true,
+		"internal/steamai/casebootstrap/handoff_archive_windows.go": true,
+		"internal/steamai/casebootstrap/handoff_archive_other.go":   true,
 	}
 	for path := range allowedProductionGo {
 		if _, err := os.Stat(filepath.Join(repo, filepath.FromSlash(path))); err != nil {

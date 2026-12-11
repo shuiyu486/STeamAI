@@ -11,7 +11,7 @@
 - artifact、evidence、finding、append-only review、proof-carrying replay、V0–V4 maturity、immutable learning candidate、manifest-bound immutable `blind-review.json`、calibrated comparative evaluation、exact batch review 与 explicit opt-in field outcome；
 - Git 与用户确认后的 canonical working-tree pack 变更。
 
-它不包含 runtime executable 或脚本。生产 `steamai.exe` 位于 `cmd/steamai` / `internal/steamai`，只负责安装/Fresh/update/uninstall/卸载后窄自清理/exact apply/synthetic readonly matched evaluation bundle/可见启动/瞬时互斥，不承担团队控制面。旧 Go control plane、session host、PowerShell façade、adapter、旧项目 importer 与兼容入口均已删除。
+它不包含 runtime executable 或脚本。生产 `steamai.exe` 位于 `cmd/steamai` / `internal/steamai`，只负责安装/Fresh/update/uninstall/卸载后窄自清理/exact apply/synthetic readonly matched evaluation bundle/可见启动/瞬时互斥/说明文件报数与旧交接归档，不承担团队控制面。旧 Go control plane、session host、PowerShell façade、adapter、旧项目 importer 与兼容入口均已删除。
 
 ## 目录
 

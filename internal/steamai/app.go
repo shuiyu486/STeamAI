@@ -42,9 +42,10 @@ const (
 	memberHandoffPrompt = "这是原成员的接班，不是首次建员。" + memberFiles + "按 " + memberHandoffGuide + " 找到本席获准的断点并回报；找不到就说明缺口，换班不解除暂停。"
 	// 仅供关旧成功后的内部标签启动，不是 __open-member 或窗口管道的选项。
 	memberHandoffMode = "--after-handoff"
-	// 只指向该项目自己的文件，不把某一版分工规则或批量上限写进启动器。
+	// 只指向该项目自己的文件，不把某一版分工规则或批量上限写进启动器；成员提示末尾「回报用跨会话消息」
+	// 这一句是唯一例外：成员只打印在自己终端时没有任何人收得到，它与项目规则的版本无关。
 	commanderRoleHint = "本会话是 Commander。项目建成后，接班、续聊、压缩、遇阻、交卷或准备等待，或就同一细节连续多轮、答完一轮时，读 .steamai-vnext/CLAUDE.md 的协作章程和交接，核对尚未派出的交付；排障前的分工、采信成员结论前的核验及开发前的复用判断见本项目 .claude/skills/steamai/SKILL.md，子 agent 按本项目约定使用。"
-	memberRoleHint    = "本会话是正式成员。上下文压缩或续聊后动手前，按 ./CLAUDE.md 核对当前任务，子 agent 约定见 ../../CLAUDE.md 的协作章程。新做功能前的复用判断见 ../../pack-snapshot/common/policies/agent-team.md。"
+	memberRoleHint    = "本会话是正式成员。上下文压缩或续聊后动手前，按 ./CLAUDE.md 核对当前任务，子 agent 约定见 ../../CLAUDE.md 的协作章程。新做功能前的复用判断见 ../../pack-snapshot/common/policies/agent-team.md。回报用跨会话消息发给收件人，只输出在本终端不算回报。"
 )
 
 type caseState uint8
@@ -264,8 +265,15 @@ func (a *app) run(args []string) error {
 		receipt, err := prepareMemberHandoff(dir)
 		if err == nil {
 			fmt.Fprintln(a.stdout, receipt)
+			// 回执之后是工具量出的实量：Commander 和接班成员不必采信自报的数字。
+			fmt.Fprint(a.stdout, handoffDocReport(dir))
 		}
 		return err
+	case "__archive-handoff":
+		if len(args) != 1 {
+			return errors.New("交接归档只从项目根运行，不接受参数")
+		}
+		return a.archiveHandoff()
 	case "__handoff-member":
 		return a.handoffMember(args[1:])
 	case "__member-session":
@@ -453,6 +461,11 @@ func (a *app) openCommander(entry string) error {
 	if len(notes) > 0 {
 		hint += launchNotesHint(notes)
 	}
+	var sizes []casebootstrap.DocSize
+	if state == caseCurrent {
+		sizes = casebootstrap.DocSizes(caseRoot, current.Roster)
+		hint += docSizeHint(sizes)
+	}
 	args := tiers.claudeArgs(tierHigh, hint)
 	if entry == "--continue" || entry == "--resume" {
 		// 续用聊天历史，但不要让那段历史的首轮提示覆盖本次传入的角色导航。
@@ -480,6 +493,9 @@ func (a *app) openCommander(entry string) error {
 		if err := a.offerProjectUpgrade(caseRoot, identity, current.Roster); err != nil {
 			return err
 		}
+	}
+	if err := reportDocSizes(a.stdout, sizes); err != nil {
+		return err
 	}
 	return a.platform.RunAttached(processSpec{
 		Path:             claude,
@@ -529,6 +545,31 @@ func reportLaunchNotes(out io.Writer, notes []casebootstrap.LaunchNote) error {
 	for _, note := range notes {
 		if _, err := fmt.Fprintf(out, " - %s\n", note.Text); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// 说明文件超预算只提醒：写进本次会话提示并打印在控制台。不拦打开，也不影响框架更新。
+func docSizeHint(sizes []casebootstrap.DocSize) string {
+	var text strings.Builder
+	for _, size := range sizes {
+		if size.OverBudget() {
+			if text.Len() == 0 {
+				text.WriteString("\n启动器检查：说明文件超过字符预算。项目照常打开，也不影响框架更新；但相关会话每次启动都会全文加载它们，先按下面的办法瘦身，再往里写新内容。\n")
+			}
+			fmt.Fprintf(&text, "- %s\n", size.Note())
+		}
+	}
+	return text.String()
+}
+
+func reportDocSizes(out io.Writer, sizes []casebootstrap.DocSize) error {
+	for _, size := range sizes {
+		if size.OverBudget() {
+			if _, err := fmt.Fprintf(out, " - 提醒：%s\n", size.Note()); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -599,6 +640,9 @@ func (a *app) openMember(opts memberLaunch) error {
 	if err != nil {
 		return err
 	}
+	if err := reportDocSizes(a.stdout, casebootstrap.DocSizes(caseRoot, []casebootstrap.RosterMember{{Name: opts.name}})); err != nil {
+		return err
+	}
 	if opts.trustWorkspace {
 		if _, err := prepareMemberWorkspaceTrust(member.Dir, caseRoot); err != nil {
 			return fmt.Errorf("自动信任成员工作区失败: %w", err)
@@ -647,7 +691,7 @@ func (a *app) handoffMember(args []string) error {
 		return fmt.Errorf("旧成员已退出，新标签未确认打开；先核对现状，不要重放换班：%w", err)
 	}
 	fmt.Fprintf(a.stdout, "成员 %s 的旧会话已退出，已请求新标签；核对新会话接手断点后再报换班完成。\n", name)
-	return nil
+	return reportDocSizes(a.stdout, casebootstrap.DocSizes(root, []casebootstrap.RosterMember{{Name: name}}))
 }
 
 func validHandoffReceipt(value string) bool {
@@ -747,7 +791,14 @@ func (a *app) memberSession(args []string) error {
 		return err
 	}
 	tiers := modelTiers{High: args[5], Standard: args[7]}
-	spec.Args = append(tiers.claudeArgs(args[3], memberRoleHint), "--name", args[8])
+	hint := memberRoleHint
+	// 自己的任务文件超预算，只有本人能瘦身；主档归 Commander 管，不在这里提醒成员。
+	for _, size := range casebootstrap.DocSizes(caseRoot, []casebootstrap.RosterMember{{Name: args[8]}}) {
+		if !size.IsCaseDoc() && size.OverBudget() {
+			hint += "\n" + size.SelfNote()
+		}
+	}
+	spec.Args = append(tiers.claudeArgs(args[3], hint), "--name", args[8])
 	if prompt != "" {
 		spec.Args = append(spec.Args, prompt)
 	} else {

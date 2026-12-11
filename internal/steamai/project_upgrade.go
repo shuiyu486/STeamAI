@@ -64,8 +64,13 @@ func (a *app) checkProject(args []string) error {
 	if len(notes) > 0 {
 		status = ""
 	}
-	_, err = fmt.Fprintf(a.stdout, "%s主包：%s；辅助包：%s\n正式成员上限（执行+审查）：%s\n来源提交（历史锚）：%s\n固定框架来源摘要：%s\n固定包内容摘要：%s\n只检查了本项目文件，没有检查会话或业务程序。要与本机框架比较：steamai upgrade\n", status, id.Pack, aux, limit, id.Revision, id.SourceDigest, id.PayloadDigest)
+	sizes := casebootstrap.DocSizes(root, id.Roster)
+	_, err = fmt.Fprintf(a.stdout, "%s主包：%s；辅助包：%s\n正式成员上限（执行+审查）：%s\n来源提交（历史锚）：%s\n固定框架来源摘要：%s\n固定包内容摘要：%s\n说明文件（每个会话启动时全文加载）：%s\n只检查了本项目文件，没有检查会话或业务程序。要与本机框架比较：steamai upgrade\n", status, id.Pack, aux, limit, id.Revision, id.SourceDigest, id.PayloadDigest, docSizeSummary(sizes))
 	if err != nil {
+		return err
+	}
+	// 说明文件超预算不算检查不通过：它们由 Commander 和成员维护，这里只报数。
+	if err := reportDocSizes(a.stdout, sizes); err != nil {
 		return err
 	}
 	if len(notes) > 0 {
@@ -76,6 +81,25 @@ func (a *app) checkProject(args []string) error {
 		return errors.New("检查未通过：项目可以照常打开，请先处理上面列出的问题")
 	}
 	return nil
+}
+
+// docSizeSummary 是 check 的一行汇总：预算内不点名成员，不把成员或任务带进输出。
+func docSizeSummary(sizes []casebootstrap.DocSize) string {
+	main, largest := "主档读不出", -1
+	for _, size := range sizes {
+		if size.IsCaseDoc() {
+			main = fmt.Sprintf("主档 %d/%d 字符", size.Chars, size.Budget)
+		} else if size.Chars > largest {
+			largest = size.Chars
+		}
+	}
+	if largest < 0 {
+		return main + "；没有可量的成员任务文件"
+	}
+	if largest > casebootstrap.MemberDocBudgetChars {
+		return fmt.Sprintf("%s；成员任务文件最大 %d 字符（预算 %d）", main, largest, casebootstrap.MemberDocBudgetChars)
+	}
+	return fmt.Sprintf("%s；成员任务文件最大 %d/%d 字符", main, largest, casebootstrap.MemberDocBudgetChars)
 }
 
 func (a *app) upgradeProject(args []string) error {

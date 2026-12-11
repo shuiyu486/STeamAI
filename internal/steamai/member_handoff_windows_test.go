@@ -5,18 +5,27 @@ package steamai
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // 真子进程从 RunAttached 提供的环境取回执；父进程模拟持有不同配置域的 mux server。
 func TestMemberHandoffUsesChildConfig(t *testing.T) {
 	const child = "STEAMAI_TEST_MEMBER_HANDOFF_CHILD"
-	if os.Getenv(child) == "1" {
+	if mode := os.Getenv(child); mode != "" {
+		if mode == "console" || mode == "commander" {
+			if inMemberHandoffSession() != (mode == "console") || validHandoffReceipt(os.Getenv(memberHandoffEnv)) {
+				t.Fatalf("%s 的成员标记或换班回执不正确", mode)
+			}
+			return
+		}
 		dir, err := os.Getwd()
 		if err != nil {
 			t.Fatal(err)
@@ -34,6 +43,15 @@ func TestMemberHandoffUsesChildConfig(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	t.Setenv(weztermPaneEnv, "4")
 	t.Setenv(weztermSocketEnv, "server-mux")
+	// 非 mux 成员也不能代办 Commander 的归档；Commander 不继承任何父成员的标记。
+	for _, role := range []string{"console", "commander"} {
+		env := withoutEnvironment(os.Environ(), weztermPaneEnv, weztermSocketEnv, child, memberHandoffEnv)
+		env = append(env, child+"="+role, memberHandoffEnv+"="+strings.Repeat("a", 40))
+		spec := processSpec{Path: os.Args[0], Args: []string{"-test.run=^TestMemberHandoffUsesChildConfig$"}, Dir: t.TempDir(), Env: env, FormalMember: role == "console"}
+		if err := (nativePlatform{}).RunAttached(spec, nil, os.Stdout, os.Stderr); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, domain := range []string{"", t.TempDir()} {
 		env := withoutEnvironment(os.Environ(), "CLAUDE_CONFIG_DIR", weztermPaneEnv, weztermSocketEnv, child)
 		env = append(env, child+"=1", weztermPaneEnv+"=17", weztermSocketEnv+"=member-mux")
@@ -55,16 +73,18 @@ func TestRetireMemberChecksOriginalTabAndDirectory(t *testing.T) {
 	for _, tc := range []struct {
 		name, before, after string
 		busy, signalled, ok bool
+		cleared             bool // 目录被占，但标签消失后很快放开：这是正常的退出时序，应当等。
 	}{
-		{"normal", both, finished, false, true, true},
-		{"old pane absent", finished, finished, false, false, false},
-		{"old in another window", strings.Replace(both, target, strings.Replace(target, `"window_id":1`, `"window_id":2`, 1), 1), finished, false, false, false},
-		{"ambiguous commander", `[` + source + `,` + source + `,` + target + `]`, finished, false, false, false},
-		{"ambiguous old pane", `[` + source + `,` + target + `,` + target + `]`, finished, false, false, false},
-		{"split old tab", `[` + source + `,` + target + `,{"window_id":1,"tab_id":5,"pane_id":9}]`, finished, false, false, false},
-		{"observation lost", both, `{}`, false, true, false},
-		{"other writer still owns directory", both, finished, true, true, false},
-		{"terminal kept old pane", both, both, false, true, false},
+		{"normal", both, finished, false, true, true, false},
+		{"old pane absent", finished, finished, false, false, false, false},
+		{"old in another window", strings.Replace(both, target, strings.Replace(target, `"window_id":1`, `"window_id":2`, 1), 1), finished, false, false, false, false},
+		{"ambiguous commander", `[` + source + `,` + source + `,` + target + `]`, finished, false, false, false, false},
+		{"ambiguous old pane", `[` + source + `,` + target + `,` + target + `]`, finished, false, false, false, false},
+		{"split old tab", `[` + source + `,` + target + `,{"window_id":1,"tab_id":5,"pane_id":9}]`, finished, false, false, false, false},
+		{"observation lost", both, `{}`, false, true, false, false},
+		{"directory freed shortly after tab closed", both, finished, true, true, true, true},
+		{"other writer still owns directory", both, finished, true, true, false, false},
+		{"terminal kept old pane", both, both, false, true, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			clearWeztermEnvironment(t)
@@ -99,7 +119,14 @@ func TestRetireMemberChecksOriginalTabAndDirectory(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer syscall.CloseHandle(h)
+				release := sync.OnceFunc(func() { _ = syscall.CloseHandle(h) })
+				defer release()
+				if tc.cleared {
+					time.AfterFunc(300*time.Millisecond, release)
+				} else {
+					memberDirFreeWait = 250 * time.Millisecond
+					t.Cleanup(func() { memberDirFreeWait = 5 * time.Second })
+				}
 			}
 			t.Setenv(weztermPaneEnv, "4")
 			t.Setenv(memberHandoffEnv, "")
@@ -115,6 +142,9 @@ func TestRetireMemberChecksOriginalTabAndDirectory(t *testing.T) {
 			err = retireMemberForHandoff(root, "worker", lease.receipt)
 			if (err == nil) != tc.ok {
 				t.Fatalf("retire: %v", err)
+			}
+			if tc.busy && !tc.cleared && (!strings.Contains(fmt.Sprint(err), "仍被占用") || !strings.Contains(fmt.Sprint(err), "换班中断")) {
+				t.Fatalf("目录一直被占时应给出自检指引: %v", err)
 			}
 			state, err := syscall.WaitForSingleObject(lease.retire, 0)
 			if err != nil || (state == syscall.WAIT_OBJECT_0) != tc.signalled {

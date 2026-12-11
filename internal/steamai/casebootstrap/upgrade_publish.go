@@ -517,8 +517,8 @@ func upgradeDescribe(digest string) string {
 	return digest
 }
 
-// writeUpgradeStaged 在保留目录内独占创建文件，写入、Sync 落盘、关闭后回读核对摘要。
-func writeUpgradeStaged(path string, data []byte) error {
+// writeUpgradeStaged 独占创建文件，写入、Sync、关闭后回读核对；只清理自己创建的半成品。
+func writeUpgradeStaged(path string, data []byte) (err error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -526,6 +526,13 @@ func writeUpgradeStaged(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
+	defer func() {
+		if err != nil {
+			if cleanup := os.Remove(path); cleanup != nil && !errors.Is(cleanup, os.ErrNotExist) {
+				err = errors.Join(err, fmt.Errorf("清理未写完的 %s：%w", filepath.Base(path), cleanup))
+			}
+		}
+	}()
 	if _, err := file.Write(data); err != nil {
 		_ = file.Close()
 		return err

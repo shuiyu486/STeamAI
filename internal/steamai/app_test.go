@@ -743,7 +743,7 @@ func TestProjectEntrypointsRefuseMemberDirectory(t *testing.T) {
 	}
 	p := &fakePlatform{supported: true, source: makeCanonicalSource(t)}
 	a := testApp(t, p, cwd, makeFakeExecutable(t, "claude.exe"))
-	for _, args := range [][]string{nil, {"-r"}, {"-c"}, {"check"}, {"upgrade"}, {"__fresh-preview"}, {"__fresh-apply", "--confirmation", "test"}} {
+	for _, args := range [][]string{nil, {"-r"}, {"-c"}, {"check"}, {"upgrade"}, {"__fresh-preview"}, {"__fresh-apply", "--confirmation", "test"}, {"__archive-handoff"}} {
 		if err := a.run(args); err == nil || !strings.Contains(err.Error(), "原项目根目录") {
 			t.Errorf("成员目录误作独立项目 %v：%v", args, err)
 		}

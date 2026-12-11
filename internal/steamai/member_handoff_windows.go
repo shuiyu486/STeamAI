@@ -24,6 +24,9 @@ import (
 // 旧成员在安全断点置 ready；Commander 只凭该次回信使原启动器退出自己的 Job。
 const memberHandoffEnv = "STEAMAI_MEMBER_HANDOFF"
 
+// inMemberHandoffSession：本进程由正式成员的启动器拉起。成员不代办只属于 Commander 的项目级操作。
+func inMemberHandoffSession() bool { return os.Getenv(memberHandoffEnv) != "" }
+
 var procOpenHandoffEvent = kernel32.NewProc("OpenEventW")
 
 func memberHandoffSlot(dir string) (string, error) {
@@ -225,7 +228,7 @@ func observeHandoffPane(cli string, me, old uint32) (target *handoffPaneRow, tab
 }
 
 func retireMemberForHandoff(root, name, receipt string) error {
-	if os.Getenv(memberHandoffEnv) != "" {
+	if inMemberHandoffSession() {
 		return errors.New("换班由 Commander 在项目根发起，不由正式成员代办")
 	}
 	me, err := handoffPane(os.Getenv(weztermPaneEnv))
@@ -267,13 +270,35 @@ func retireMemberForHandoff(root, name, receipt string) error {
 			return fmt.Errorf("已提交旧会话退出，未确认关闭，不开新：%w", err)
 		}
 		if seen == nil && tabs[*target.Tab] == 0 {
-			if err := casebootstrap.CheckUpgradeMembers(root, []casebootstrap.RosterMember{{Name: name}}); err != nil {
-				return fmt.Errorf("旧标签已关闭，但成员目录未确认空闲，不开新：%w", err)
+			if err := waitMemberDirFree(root, name); err != nil {
+				return err
 			}
 			return nil
 		}
 		if !time.Now().Before(until) {
 			return errors.New("旧标签尚未消失，未开新会话；检查该标签，不重发或强关")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// memberDirFreeWait 是标签消失后等旧进程放开成员目录的最长时间；测试里调小。
+var memberDirFreeWait = 5 * time.Second
+
+// 标签先消失、旧会话名下的进程稍后才全部退出，是正常时序；只在这一小段时间内重复探测，不结束任何进程。
+func waitMemberDirFree(root, name string) error {
+	until := time.Now().Add(memberDirFreeWait)
+	for {
+		err := casebootstrap.CheckUpgradeMembers(root, []casebootstrap.RosterMember{{Name: name}})
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, casebootstrap.ErrUpgradeMembersBusy) {
+			return fmt.Errorf("无法确认成员目录是否空闲，不开新：%w", err)
+		}
+		if !time.Now().Before(until) {
+			return fmt.Errorf("旧标签已关闭，但成员目录 members/%s 仍被占用，不开新；"+
+				"先确认旧写者已退出、该成员启动的后台进程也已结束，再按项目 skill 的「换班中断」处理，不重放换班", name)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

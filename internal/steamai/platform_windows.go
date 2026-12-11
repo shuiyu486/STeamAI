@@ -662,6 +662,9 @@ func (nativePlatform) RunAttached(spec processSpec, stdin io.Reader, stdout, std
 		}
 		defer closeHandoff()
 		spec.Env = append(spec.Env, memberHandoffEnv+"="+handoff.receipt)
+	} else if spec.FormalMember {
+		// 独立控制台没有可换班的标签，仍是成员；这个标记不是有效回执。
+		spec.Env = append(spec.Env, memberHandoffEnv+"=no-pane")
 	}
 	// 已有 mux 由 WezTerm server 独立建 pane；其它情况只让本启动器代开经过校验的成员窗口。
 	if spec.OpenMemberWindow != nil {

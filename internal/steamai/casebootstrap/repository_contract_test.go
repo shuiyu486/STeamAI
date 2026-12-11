@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -24,19 +25,32 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	oldRoot := newCaseRoot(t)
 	preview, identity := applyFresh(t, oldRoot)
 	for target, texts := range map[string][]string{
-		".claude/skills/steamai/SKILL.md":                                  {"当前任务内的方法调整不是正式改派", "notify_when_idle", "交接段和内部记录也受这个限制", "当轮分别派工，不等整批收齐", "steamai __open-member --new-session --trust-workspace --tier high|standard <member-name>", "steamai __open-member --continue --tier high|standard <member-name>", "不带模式开关的普通重开（包括带 `--trust-workspace` 的）同样是恢复", "steamai __handoff-ready", "steamai __handoff-member --ready <回执> [--tier high|standard] <成员>", "不由用户代关代开", "关旧成功不等于接手", "新做功能前先找现成实现"},
-		".steamai-vnext/CLAUDE.md":                                         {"任务说明预期结果而非固定研究步骤", "项目根的 exact cwd", "解除阻塞不是项目完成", "只准写指定文件时，交接也不例外", "尚未派出的也保留", "旧成员文件里较宽的默认值不再适用"},
-		".steamai-vnext/pack-snapshot/common/policies/agent-team.md":       {"不改正在送审的版本", "没有独立交付就不拆", "自己开子 agent 代做整单不算派给正式成员", "不因失败自动新开或改派", "## 复用优先", "直接用或薄适配", "适配不划算才自己写", "不要求每轮联网", "不自动下载或运行陌生插件"},
+		".claude/skills/steamai/SKILL.md":                                  {"当前任务内的方法调整不是正式改派", "notify_when_idle", "交接段和内部记录也受这个限制", "当轮分别派工，不等整批收齐", "steamai __open-member --new-session --trust-workspace --tier high|standard <member-name>", "steamai __open-member --continue --tier high|standard <member-name>", "不带模式开关的普通重开（包括带 `--trust-workspace` 的）同样是恢复", "steamai __handoff-ready", "steamai __handoff-member --ready <回执> [--tier high|standard] <成员>", "不由用户代关代开", "关旧成功不等于接手", "新做功能前先找现成实现", "steamai __archive-handoff", "常驻进程", "`status` 是 `waiting`", "成员目录仍被占用"},
+		".steamai-vnext/CLAUDE.md":                                         {"任务说明预期结果而非固定研究步骤", "项目根的 exact cwd", "解除阻塞不是项目完成", "只准写指定文件时，交接也不例外", "尚未派出的也保留", "旧成员文件里较宽的默认值不再适用", "不逐时段往后追加", "## 用户纠偏", "回报分三类"},
+		".steamai-vnext/pack-snapshot/common/policies/agent-team.md":       {"不改正在送审的版本", "没有独立交付就不拆", "自己开子 agent 代做整单不算派给正式成员", "不因失败自动新开或改派", "## 复用优先", "直接用或薄适配", "适配不划算才自己写", "不要求每轮联网", "不自动下载或运行陌生插件", "回报分三类", "只输出在自己终端不算回报", "派单写明这份产出给谁用"},
 		".steamai-vnext/pack-snapshot/common/policies/verification.md":     {"最早能证实的差异", "接收者实际拿到的版本"},
-		".steamai-vnext/pack-snapshot/common/policies/write-boundaries.md": {"只准写列出的文件", "不另写记录"},
+		".steamai-vnext/pack-snapshot/common/policies/write-boundaries.md": {"只准写列出的文件", "不另写记录", "先写同目录的临时文件"},
 		".steamai-vnext/contracts/learning-feedback.md":                    {"独立的脱敏变体", "不算真实后续 case 的 V4"},
-		".steamai-vnext/members/analyst/CLAUDE.md":                         {"不只交付操作建议", "不另写内部记录", "项目根的命令不自动成为成员目录可用的命令", "「复用优先」", "用任务样例验证"},
+		".steamai-vnext/members/analyst/CLAUDE.md":                         {"不只交付操作建议", "不另写内部记录", "项目根的命令不自动成为成员目录可用的命令", "「复用优先」", "用任务样例验证", "预算 10000 字符", "## 断点", "## 用户纠偏", "只输出在本终端不算回报", "不靠 `cd` 换目录"},
 		".steamai-vnext/members/reviewer/CLAUDE.md":                        {"自主选择只读复核路径"},
 	} {
 		data := writeForTarget(t, preview, target).Data
 		for _, text := range texts {
 			if !bytes.Contains(data, []byte(text)) {
 				t.Fatalf("real repository contract is missing from %s: %s", target, text)
+			}
+		}
+	}
+	// 模板与 policy 写的预算，就是启动器量数、报超预算用的那两个数。
+	budget := ".steamai-vnext/pack-snapshot/common/policies/context-budget.md"
+	for path, want := range map[string][]int{
+		".steamai-vnext/CLAUDE.md":                 {CaseDocBudgetChars},
+		".steamai-vnext/members/analyst/CLAUDE.md": {MemberDocBudgetChars},
+		budget: {CaseDocBudgetChars, MemberDocBudgetChars},
+	} {
+		for _, chars := range want {
+			if !bytes.Contains(writeForTarget(t, preview, path).Data, []byte(strconv.Itoa(chars)+" 字符")) {
+				t.Errorf("%s 没有写出启动器使用的预算 %d", path, chars)
 			}
 		}
 	}
