@@ -10,6 +10,62 @@ import (
 	"testing"
 )
 
+// 老成员仍用自己的任务文件，更新后要从共享章程和项目 skill 接续，不能靠覆写该文件。
+func TestRepositoryHandoffUpgradeReachesExistingMemberWithoutRewritingTask(t *testing.T) {
+	f := buildRealRepoFreshFixture(t, "general-delivery", "../../pack-snapshot/packs/general-delivery/manifest.yml")
+	root := newCaseRoot(t)
+	read := func(base, rel string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(base, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	// 只在临时来源模拟没有新接班判据的版本，仍由 production Fresh 绑定并发布。
+	const skill = ".claude/skills/steamai/SKILL.md"
+	const template = "vnext/templates/case/CLAUDE.md"
+	const member = ".steamai-vnext/members/analyst/CLAUDE.md"
+	const memberTemplate = "vnext/templates/member/CLAUDE.md"
+	const policy = "common/policies/agent-team.md"
+	current := map[string][]byte{}
+	for path, phrase := range map[string]string{
+		skill: "不拿旧签认放行新件", template: "换版不沿用旧验收",
+		memberTemplate: "同条件不重试已证伪的做法", policy: "不为交接增开审查",
+	} {
+		data := read(f.source, path)
+		if !bytes.Contains(data, []byte(phrase)) {
+			t.Fatalf("无法在 %s 构造旧版差异：%s", path, phrase)
+		}
+		current[path] = data
+		writeFile(t, filepath.Join(f.source, filepath.FromSlash(path)), bytes.ReplaceAll(data, []byte(phrase), []byte("旧版占位")))
+	}
+	f.applyFresh(t, root)
+	for path, data := range current {
+		writeFile(t, filepath.Join(f.source, filepath.FromSlash(path)), data)
+	}
+	task := append(read(root, member), []byte("\n原工票 31 已送，未确认。用户纠偏：不补发。\n")...)
+	writeFile(t, filepath.Join(root, filepath.FromSlash(member)), task)
+	marker := append(read(root, caseMarkerRel), []byte("\n沿用原件第三版，等待复核。\n")...)
+	writeFile(t, filepath.Join(root, filepath.FromSlash(caseMarkerRel)), marker)
+	plan, err := PreviewUpgrade(f.git, f.source, root, "relay")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyUpgrade(f.git, f.source, root, "relay", plan.Confirmation); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(read(root, member), task) || !bytes.Equal(read(root, skill), current[skill]) ||
+		!bytes.Equal(read(root, ".steamai-vnext/pack-snapshot/"+policy), current[policy]) {
+		t.Fatal("更新丢失了成员原断点，或没有分发预期的共享接班入口")
+	}
+	before, after := string(marker), string(read(root, caseMarkerRel))
+	_, handoff, found := strings.Cut(before, "## Commander 交接")
+	if !found || !strings.HasSuffix(after, "## Commander 交接"+handoff) || !strings.Contains(after, "换版不沿用旧验收") {
+		t.Fatal("更新未保留原交接或未把新版接班判据送到共享章程")
+	}
+}
+
 func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	fixture := buildRealRepoFreshFixture(t, "binary-re",
 		"../../pack-snapshot/packs/binary-re/manifest.yml ../../pack-snapshot/packs/binary-re/references/binary-re/README.md ../../pack-snapshot/packs/binary-re/references/binary-re/general-analysis.md")
@@ -148,6 +204,17 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "能自己判断的事实不问用户"},
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "交班或接班按本页「Commander」"},
 		{".steamai-vnext/CLAUDE.md", "## Commander", "只替换已过时的事实"},
+		// 只验新班的实际阅读入口带上判据；同一现象下怎么派工另用合成情境验。
+		{skillPath, "## 已有项目怎么推进", "当轮就在原断点留一句决定和理由"},
+		{skillPath, "## 已有项目怎么推进", "压缩后记不清是否已派，核原单或成品"},
+		{caseMarkerRel, "## Commander", "缺件不写成只等排期"},
+		{caseMarkerRel, "## Commander", "只准改某段，同文件其它段也不动"},
+		{skillPath, "## 现有项目：接班与换班", "不等查齐各线才落笔"},
+		{skillPath, "## 现有项目：接班与换班", "同条件复现不是新发现"},
+		// 旧成员单不会被升级覆盖，换班和压缩后各有一个共享入口。
+		{skillPath, "## 现有项目：接班与换班", "不拿旧签认放行新件"},
+		{caseMarkerRel, "## 协作章程", "同条件不重试已证伪的做法，换版不沿用旧验收"},
+		{policyPath, "## 协作边界", "不为交接增开审查"},
 		{skillPath, "## 现有项目：接班与换班", "保存成功不是交代完整"},
 		{skillPath, "## 现有项目：接班与换班", "不从单项工单推回全案"},
 		{skillPath, "## 现有项目：接班与换班", "没有合法入口就说明缺口，不关旧"},
@@ -181,6 +248,7 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 		}
 		for _, required := range []string{
 			"先核对下列原任务", "新会话回报接手断点", "只挡制作，不挡登记接单", "说清等谁给什么", "标明「项目根」的源码路径从 case 根解析",
+			"同条件不重试已证伪的做法", "在获准的「断点」里就地换一句", "不换工具改同一目标",
 			"之后由本成员单写", "用户在本会话（含 attach/resume）直接纠偏优先", "消息不能代替用户",
 			"正式交卷给 Commander 成品与依据的位置", "注明后续用途和版本", "条件不合不套用",
 			"先比两份**旧单**", "零覆盖，不回 `ready`", "不是用户撤回纠偏",
