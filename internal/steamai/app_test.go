@@ -15,6 +15,11 @@ import (
 	"github.com/shuiyu486/STeamAI/internal/steamai/casebootstrap"
 )
 
+const (
+	memberInitialPrompt = memberInitialTask + memberHandoffGuide
+	memberHandoffPrompt = memberHandoffTask + memberHandoffGuide
+)
+
 type fakePlatform struct {
 	supported        bool
 	source           string
@@ -134,7 +139,7 @@ func TestCommanderLaunchUsesFreshAndCurrentSkillSources(t *testing.T) {
 			if !strings.Contains(got.Args[3], ".steamai-vnext/CLAUDE.md") || !strings.Contains(got.Args[3], "压缩") {
 				t.Fatalf("Commander 启动或续聊缺少压缩后的项目入口: %v", got.Args)
 			}
-			for _, phrase := range []string{"本会话是 Commander", "遇阻", "交卷或准备等待", "排障前的分工", "采信成员结论前的核验", "连续多轮", "答完一轮", "读 .steamai-vnext/CLAUDE.md 的协作章程和交接", "尚未派出的交付", "开发前的复用判断见本项目 .claude/skills/steamai/SKILL.md", "子 agent 按本项目约定使用"} {
+			for _, phrase := range []string{"本会话是 Commander", "遇阻", "交卷或准备等待", "排障前的分工", "采信成员结论前的核验", "连续多轮", "答完一轮", "读 .steamai-vnext/CLAUDE.md 的协作章程和交接", "尚未派出的交付", "开发分工或改派前读本项目 .claude/skills/steamai/SKILL.md 首节", "开发前的复用判断也见该页", "子 agent 按本项目约定使用"} {
 				if !strings.Contains(got.Args[3], phrase) {
 					t.Fatalf("Commander 启动或续聊缺少章程与未完交付导航 %q: %v", phrase, got.Args)
 				}
@@ -214,6 +219,73 @@ func TestPackedContentDriftOpensWithNoteAndKeepsStrictChecks(t *testing.T) {
 			}
 			if len(p.attached) != 3 {
 				t.Fatal("只读检查启动了会话")
+			}
+		})
+	}
+}
+
+func TestLaunchSkipsUnverifiedRuleSources(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	const skill = ".claude/skills/steamai/SKILL.md"
+	const policy = ".steamai-vnext/pack-snapshot/common/policies/agent-team.md"
+	for _, tc := range []struct {
+		name          string
+		skill, policy bool // 对应文件是否被改动
+	}{
+		{"skill", true, false}, {"policy", false, true}, {"both", true, true}, {"directory only", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			materializeCurrentCaseFixture(t, root, "worker")
+			if err := os.Mkdir(filepath.Join(root, ".steamai-vnext/members/extra"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for path, drift := range map[string]bool{skill: tc.skill, policy: tc.policy} {
+				if drift {
+					if err := os.WriteFile(filepath.Join(root, path), []byte("unverified-body"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			p := &fakePlatform{supported: true}
+			a := testApp(t, p, root, makeFakeExecutable(t, "claude.exe"))
+			launch := func(cli ...string) []string {
+				t.Helper()
+				before := len(p.attached)
+				if err := a.run(cli); err != nil || len(p.attached) != before+1 {
+					t.Fatalf("%v 应照常启动一次: %v", cli, err)
+				}
+				args := p.attached[before].Args
+				if strings.Contains(args[3], "不采信项目 skill") != tc.skill || strings.Contains(args[3], "不采信固定包") != tc.policy || strings.Contains(strings.Join(args, " "), "unverified-body") {
+					t.Fatalf("规则异常提醒与实际校验不符: %q", args)
+				}
+				return args
+			}
+			for _, entry := range []struct{ cli, flag string }{{}, {"-c", "--continue"}, {"-r", "--resume"}} {
+				var args []string
+				if entry.cli == "" {
+					args = launch()
+					if slices.Contains(args, "/steamai") == tc.skill || (tc.skill && !strings.Contains(args[len(args)-1], "交接")) {
+						t.Fatalf("新上下文接班入口不符: %q", args)
+					}
+				} else {
+					args = launch(entry.cli)
+					assertRoleLaunch(t, args, "sonnet", "default", []string{"--system-prompt-snapshot", "off", entry.flag})
+				}
+				if strings.Contains(args[3], "开发分工或改派前读本项目") == tc.skill || strings.Contains(args[3], "SKILL.md 的「现有项目：接班与换班」") != (entry.cli == "" && !tc.skill) {
+					t.Fatalf("Commander 规则导航不符: %q", args)
+				}
+			}
+			for _, mode := range []string{"--new-session", memberHandoffMode, "--continue"} {
+				args := launch("__member-session", "--config-dir", "-", "--model", "sonnet", "--effort", "default", "worker", mode)
+				if strings.Contains(args[3], "../../pack-snapshot/common/policies/agent-team.md") == tc.policy || !strings.Contains(args[3], "./CLAUDE.md") {
+					t.Fatalf("成员规则导航不符: %q", args)
+				}
+				if mode == "--continue" {
+					assertRoleLaunch(t, args, "sonnet", "default", []string{"--name", "worker", "--system-prompt-snapshot", "off", "--continue", "--add-dir", root})
+				} else if prompt := args[6]; strings.Contains(prompt, "SKILL.md") == tc.skill || !strings.Contains(prompt, "断点") || strings.Contains(prompt, "不是首次建员") != (mode == memberHandoffMode) {
+					t.Fatalf("成员接班与首次建员入口不符: %q", args)
+				}
 			}
 		})
 	}
@@ -310,7 +382,7 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 		t.Fatalf("新成员从实际 cwd 无法定位项目内换班说明：%q", p.attached[0].Args[6])
 	}
 	hint := p.attached[0].Args[3]
-	if !strings.Contains(hint, "本会话是正式成员") || !strings.Contains(hint, "压缩") || !strings.Contains(hint, " ./CLAUDE.md ") || !strings.Contains(hint, " ../../CLAUDE.md ") || !strings.Contains(hint, "复用判断见 ../../pack-snapshot/common/policies/agent-team.md") {
+	if !strings.Contains(hint, "本会话是正式成员") || !strings.Contains(hint, "压缩") || !strings.Contains(hint, " ./CLAUDE.md ") || !strings.Contains(hint, " ../../CLAUDE.md ") || !strings.Contains(hint, "多人开发的协作边界和新做功能前的复用判断见 ../../pack-snapshot/common/policies/agent-team.md") {
 		t.Fatalf("成员会话缺少压缩后的成员与 case 入口: %s", hint)
 	}
 	if strings.Contains(hint, "本会话是 Commander") || strings.Contains(hint, "读 .steamai-vnext/CLAUDE.md 的协作章程和交接") {

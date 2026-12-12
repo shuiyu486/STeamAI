@@ -75,12 +75,20 @@ type currentIssue struct {
 func (e *currentIssue) Error() string { return e.err.Error() }
 func (e *currentIssue) Unwrap() error { return e.err }
 
+const (
+	packSection      = ".steamai-vnext/pack-snapshot"
+	immutableSection = "项目 skill 或 .steamai-vnext/contracts"
+)
+
 // LaunchNote 是启动时查到、但不阻止打开项目的问题。
 type LaunchNote struct {
 	// Text 可以直接给用户或 Commander 看：只有相对路径、成员名和固定文字。
 	Text string
 	// BlocksMembers 为 true 时名单或人数不可靠，修正前不从本项目启动成员。
 	BlocksMembers bool
+	// 两组核对各自在首个错误处停止，不能假定组内其他文件已经验过。
+	UnverifiedSkill bool // 项目 skill 与合同
+	UnverifiedPack  bool // 含 common 的固定包
 }
 
 // currentDirectories 与 currentFiles 是完整项目应有的框架目录和文件。缺了它们项目仍然可以打开，
@@ -135,7 +143,10 @@ func InspectLaunch(caseRoot string) (CurrentIdentity, []LaunchNote, error) {
 	}
 	notes := make([]LaunchNote, 0, len(result.issues))
 	for _, issue := range result.issues {
-		notes = append(notes, LaunchNote{Text: issue.err.Error(), BlocksMembers: issue.blocksMembers})
+		notes = append(notes, LaunchNote{
+			Text: issue.err.Error(), BlocksMembers: issue.blocksMembers,
+			UnverifiedSkill: issue.section == immutableSection, UnverifiedPack: issue.section == packSection,
+		})
 	}
 	return result.id, notes, nil
 }
@@ -219,11 +230,11 @@ func inspectState(caseRoot string, publishing bool) (inspection, error) {
 		result.issues = append(result.issues, &currentIssue{section: "框架目录或文件", err: fmt.Errorf("框架目录或文件缺失、或不是普通目录和文件：%s", strings.Join(missing, "、")), note: true})
 	}
 	if err := validateSnapshotPayload(caseRoot, metadata); err != nil {
-		result.issues = append(result.issues, &currentIssue{section: ".steamai-vnext/pack-snapshot", err: err, note: true})
+		result.issues = append(result.issues, &currentIssue{section: packSection, err: err, note: true})
 	}
 	template, immutableErr := validateImmutableFiles(caseRoot, metadata.ImmutableFiles)
 	if immutableErr != nil {
-		result.issues = append(result.issues, &currentIssue{section: "项目 skill 或 .steamai-vnext/contracts", err: immutableErr, note: true})
+		result.issues = append(result.issues, &currentIssue{section: immutableSection, err: immutableErr, note: true})
 	}
 	marker, err := os.ReadFile(filepath.Join(caseRoot, filepath.FromSlash(caseMarkerRel)))
 	var limit string

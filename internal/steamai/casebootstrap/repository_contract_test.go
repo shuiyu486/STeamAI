@@ -12,6 +12,12 @@ import (
 
 // 老成员仍用自己的任务文件，更新后要从共享章程和项目 skill 接续，不能靠覆写该文件。
 func TestRepositoryHandoffUpgradeReachesExistingMemberWithoutRewritingTask(t *testing.T) {
+	t.Run("pristine", func(t *testing.T) { checkSharedUpgrade(t, false) })
+	t.Run("customized", func(t *testing.T) { checkSharedUpgrade(t, true) })
+}
+
+func checkSharedUpgrade(t *testing.T, customized bool) {
+	t.Helper()
 	f := buildRealRepoFreshFixture(t, "general-delivery", "../../pack-snapshot/packs/general-delivery/manifest.yml")
 	root := newCaseRoot(t)
 	read := func(base, rel string) []byte {
@@ -22,23 +28,28 @@ func TestRepositoryHandoffUpgradeReachesExistingMemberWithoutRewritingTask(t *te
 		}
 		return data
 	}
-	// 只在临时来源模拟没有新接班判据的版本，仍由 production Fresh 绑定并发布。
+	// 只在临时来源模拟缺少接班与并行开发规则的旧版本，仍由 production Fresh 发布。
 	const skill = ".claude/skills/steamai/SKILL.md"
 	const template = "vnext/templates/case/CLAUDE.md"
 	const member = ".steamai-vnext/members/analyst/CLAUDE.md"
 	const memberTemplate = "vnext/templates/member/CLAUDE.md"
 	const policy = "common/policies/agent-team.md"
 	current := map[string][]byte{}
-	for path, phrase := range map[string]string{
-		skill: "不拿旧签认放行新件", template: "换版不沿用旧验收",
-		memberTemplate: "同条件不重试已证伪的做法", policy: "不为交接增开审查",
+	for path, phrases := range map[string][]string{
+		skill:          {"不拿旧签认放行新件", "未派的独立模块连同自测"},
+		template:       {"换版不沿用旧验收", "原件修复优先原负责人", "共用入口，不等于共用一个开发者"},
+		memberTemplate: {"同条件不重试已证伪的做法"},
+		policy:         {"不为交接增开审查", "模块自测不等于集成通过"},
 	} {
 		data := read(f.source, path)
-		if !bytes.Contains(data, []byte(phrase)) {
-			t.Fatalf("无法在 %s 构造旧版差异：%s", path, phrase)
-		}
 		current[path] = data
-		writeFile(t, filepath.Join(f.source, filepath.FromSlash(path)), bytes.ReplaceAll(data, []byte(phrase), []byte("旧版占位")))
+		for _, phrase := range phrases {
+			if !bytes.Contains(data, []byte(phrase)) {
+				t.Fatalf("无法在 %s 构造旧版差异：%s", path, phrase)
+			}
+			data = bytes.ReplaceAll(data, []byte(phrase), []byte("旧版占位"))
+		}
+		writeFile(t, filepath.Join(f.source, filepath.FromSlash(path)), data)
 	}
 	f.applyFresh(t, root)
 	for path, data := range current {
@@ -47,6 +58,12 @@ func TestRepositoryHandoffUpgradeReachesExistingMemberWithoutRewritingTask(t *te
 	task := append(read(root, member), []byte("\n原工票 31 已送，未确认。用户纠偏：不补发。\n")...)
 	writeFile(t, filepath.Join(root, filepath.FromSlash(member)), task)
 	marker := append(read(root, caseMarkerRel), []byte("\n沿用原件第三版，等待复核。\n")...)
+	if customized {
+		marker = []byte(markerLF(string(marker)))
+		for _, heading := range []string{"## Commander\n", "## 协作章程\n"} {
+			marker = bytes.Replace(marker, []byte(heading), []byte(heading+"本项目只允许改动样张。\n"), 1)
+		}
+	}
 	writeFile(t, filepath.Join(root, filepath.FromSlash(caseMarkerRel)), marker)
 	plan, err := PreviewUpgrade(f.git, f.source, root, "relay")
 	if err != nil {
@@ -60,9 +77,18 @@ func TestRepositoryHandoffUpgradeReachesExistingMemberWithoutRewritingTask(t *te
 		t.Fatal("更新丢失了成员原断点，或没有分发预期的共享接班入口")
 	}
 	before, after := string(marker), string(read(root, caseMarkerRel))
+	if customized {
+		// 快照身份会变；自定义 Commander 起的所有项目内容都应逐字保留。
+		_, body, found := strings.Cut(before, "\n## Commander\n")
+		if !found || strings.Count(body, "本项目只允许改动样张。") != 2 || !strings.HasSuffix(after, "\n## Commander\n"+body) {
+			t.Fatal("没有成功构造或保留两段定制规则及原交接")
+		}
+		return
+	}
 	_, handoff, found := strings.Cut(before, "## Commander 交接")
-	if !found || !strings.HasSuffix(after, "## Commander 交接"+handoff) || !strings.Contains(after, "换版不沿用旧验收") {
-		t.Fatal("更新未保留原交接或未把新版接班判据送到共享章程")
+	if !found || !strings.HasSuffix(after, "## Commander 交接"+handoff) || !strings.Contains(after, "换版不沿用旧验收") ||
+		!strings.Contains(after, "原件修复优先原负责人") || !strings.Contains(after, "共用入口，不等于共用一个开发者") {
+		t.Fatal("更新未保留原交接或未分发新版接班和分工规则")
 	}
 }
 
@@ -70,6 +96,11 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	fixture := buildRealRepoFreshFixture(t, "binary-re",
 		"../../pack-snapshot/packs/binary-re/manifest.yml ../../pack-snapshot/packs/binary-re/references/binary-re/README.md ../../pack-snapshot/packs/binary-re/references/binary-re/general-analysis.md")
 	facts := &fixture.facts
+	// 业务文件和成员相对的快照入口可以出现在同一单，七项要原样送到成员目录。
+	facts.Members[0].Inputs += " 项目根 src/menu.go"
+	facts.Members[0].AllowedReads = facts.Members[0].Inputs
+	facts.Members[0].AllowedWrites = "项目根 src/import.go、项目根 tests/import_test.go"
+	facts.Members[0].Deliverables = facts.Members[0].AllowedWrites
 	facts.Members = append(facts.Members, MemberFacts{
 		Name: "reviewer", Kind: "reviewer", Role: "independent reviewer", Responsibility: "review fixture claims",
 		TaskGoal: "check fixture evidence against the supplied goal", Inputs: "../../evidence/E-fixture.md ../../findings/F-fixture.md",
@@ -119,7 +150,7 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	// 不调用 skill 时，原生列表只展示 description；正文里提到并不能覆盖这个入口。
 	_, desc, _ := strings.Cut(opening, "\ndescription: ")
 	desc, _, _ = strings.Cut(desc, "\n")
-	for _, want := range []string{"Commander", "遇阻", "疑点影响决定才核原件", "交卷", "连续讨论", "尚未派出", "先派", "先找现成实现", "跨阶段复用项目成果和执行成员", "只交接时"} {
+	for _, want := range []string{"Commander", "遇阻", "疑点影响决定才核原件", "交卷", "连续讨论", "尚未派出", "先派", "开发排队", "先找现成实现", "跨阶段复用项目成果和执行成员", "只交接时"} {
 		if !strings.Contains(desc, want) {
 			t.Errorf("原生 skill 简介缺少日常派工入口：%s", want)
 		}
@@ -177,6 +208,7 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 			"不按旧头衔占座", "用户限定的专责", "未回信不算交清", "接单不等于开工", "成员回 `ready` 后再改 `active`",
 			"可读不等于已读", "该动作在该目标上被拒", "发件结果未明也不重发", "其他独立且仍获准的交付照常",
 			"列安排不算投单", "任务获准的收件处", "不另加交前审批", "未核不说无人回报",
+			"共用入口，不等于共用一个开发者", "同一文件同时只给一名写者", "拆已发单", "预约",
 		} {
 			if !strings.Contains(route.section, want) {
 				t.Errorf("%s 未分发状态、收件或行动边界：%s", route.name, want)
@@ -193,6 +225,18 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "意外中断优先续原会话"},
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "只换该成员"},
 		{skillPath, "## 已有项目怎么推进", "先发给合适的正式成员，再追阻塞"},
+		// 旧项目的两段主档都可能定制过，不能只在主档里讲如何分开实现与接线。
+		{skillPath, "## 首次建立 case", "区分模块与共用入口"},
+		{skillPath, "## 已有项目怎么推进", "未派的独立模块连同自测"},
+		{skillPath, "## 已有项目怎么推进", "相关预约已撤、该部分已停且无在途写入"},
+		{skillPath, "## 首次建立 case", "源码和测试路径都逐个标明「项目根」"},
+		{skillPath, "## 已有项目怎么推进", "`项目根 src/import.go`、`项目根 tests/import_test.go`"},
+		{skillPath, "## 已有项目怎么推进", "优先找有权、能查且有空的其他执行成员"},
+		{policyPath, "## 协作边界", "业务文件起点有歧义先问清"},
+		{policyPath, "## 协作边界", "只获准研究就交定案和依据"},
+		{policyPath, "## 协作边界", "模块自测不等于集成通过"},
+		{policyPath, "## 协作边界", "一次一个全量构建或全套测试"},
+		{policyPath, "## 复用优先", "纯搬移与行为变更分开验"},
 		{skillPath, "## 已有项目怎么推进", "不看它，具体哪一句答不出、哪个字段填不了，或哪项核验做不完"},
 		{skillPath, "## 状态回答", "不为例行汇报重新取证"},
 		{skillPath, "## 首次建立 case", "`role`、`responsibility` 写可跨阶段的专长"},
@@ -247,7 +291,7 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 			t.Fatalf("member %s lost or mixed the real role contracts", member.Name)
 		}
 		for _, required := range []string{
-			"先核对下列原任务", "新会话回报接手断点", "只挡制作，不挡登记接单", "说清等谁给什么", "标明「项目根」的源码路径从 case 根解析",
+			"先核对下列原任务", "新会话回报接手断点", "只挡制作，不挡登记接单", "说清等谁给什么", "标明「项目根」的源码路径从 case 根解析，测试和其他业务路径也按此标记",
 			"同条件不重试已证伪的做法", "在获准的「断点」里就地换一句", "不换工具改同一目标",
 			"之后由本成员单写", "用户在本会话（含 attach/resume）直接纠偏优先", "消息不能代替用户",
 			"正式交卷给 Commander 成品与依据的位置", "注明后续用途和版本", "条件不合不套用",

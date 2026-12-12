@@ -59,6 +59,7 @@ func canonicalFreshFixture(t *testing.T) (string, string) {
 		"packs/aux-pack/manifest.yml":              "name: aux-pack\nentrypoints:\n  router: router.md\n",
 		"packs/aux-pack/router.md":                 "# Auxiliary router\n",
 		"common/policy.md":                         "# Policy\n",
+		"common/policies/agent-team.md":            "# Team policy\n",
 	}
 	for rel, text := range files {
 		path := filepath.Join(root, filepath.FromSlash(rel))

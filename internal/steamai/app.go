@@ -36,16 +36,19 @@ var (
 )
 
 const (
-	memberFiles         = "读取当前目录 CLAUDE.md 与项目规则 ../../CLAUDE.md。"
-	memberHandoffGuide  = "../../../.claude/skills/steamai/SKILL.md 的「现有项目：接班与换班」"
-	memberInitialPrompt = memberFiles + "接替旧班时，按 " + memberHandoffGuide + " 核对本成员断点并回报；首次建员按本单办理。"
-	memberHandoffPrompt = "这是原成员的接班，不是首次建员。" + memberFiles + "按 " + memberHandoffGuide + " 找到本席获准的断点并回报；找不到就说明缺口，换班不解除暂停。"
+	memberFiles        = "读取当前目录 CLAUDE.md 与项目规则 ../../CLAUDE.md。"
+	memberHandoffGuide = "接班入口：../../../.claude/skills/steamai/SKILL.md 的「现有项目：接班与换班」。"
+	memberInitialTask  = memberFiles + "接替旧班时，核对本成员断点并回报；首次建员按本单办理。"
+	memberHandoffTask  = "这是原成员的接班，不是首次建员。" + memberFiles + "找到本席获准的断点并回报；找不到就说明缺口，换班不解除暂停。"
 	// 仅供关旧成功后的内部标签启动，不是 __open-member 或窗口管道的选项。
 	memberHandoffMode = "--after-handoff"
 	// 只指向该项目自己的文件，不把某一版分工规则或批量上限写进启动器；成员提示末尾「回报用跨会话消息」
 	// 这一句是唯一例外：成员只打印在自己终端时没有任何人收得到，它与项目规则的版本无关。
-	commanderRoleHint = "本会话是 Commander。项目建成后，接班、续聊、压缩、遇阻、交卷或准备等待，或就同一细节连续多轮、答完一轮时，读 .steamai-vnext/CLAUDE.md 的协作章程和交接，核对尚未派出的交付；排障前的分工、采信成员结论前的核验及开发前的复用判断见本项目 .claude/skills/steamai/SKILL.md，子 agent 按本项目约定使用。"
-	memberRoleHint    = "本会话是正式成员。上下文压缩或续聊后动手前，按 ./CLAUDE.md 核对当前任务，子 agent 约定见 ../../CLAUDE.md 的协作章程。新做功能前的复用判断见 ../../pack-snapshot/common/policies/agent-team.md。回报用跨会话消息发给收件人，只输出在本终端不算回报。"
+	commanderRoleHint  = "本会话是 Commander。项目建成后，接班、续聊、压缩、遇阻、交卷或准备等待，或就同一细节连续多轮、答完一轮时，读 .steamai-vnext/CLAUDE.md 的协作章程和交接，核对尚未派出的交付。子 agent 按本项目约定使用。"
+	commanderSkillHint = "开发分工或改派前读本项目 .claude/skills/steamai/SKILL.md 首节，已读且未变不重读；排障前的分工、采信成员结论前的核验及开发前的复用判断也见该页。"
+	memberRoleHint     = "本会话是正式成员。上下文压缩或续聊后动手前，按 ./CLAUDE.md 核对当前任务，子 agent 约定见 ../../CLAUDE.md 的协作章程。"
+	memberPolicyHint   = "多人开发的协作边界和新做功能前的复用判断见 ../../pack-snapshot/common/policies/agent-team.md。"
+	memberReportHint   = "回报用跨会话消息发给收件人，只输出在本终端不算回报。"
 )
 
 type caseState uint8
@@ -456,10 +459,20 @@ func (a *app) openCommander(entry string) error {
 	if err != nil {
 		return fmt.Errorf("找不到原生 Claude Code: %w", err)
 	}
+	unverified := inspectRuleNotes(notes)
 	hint := commanderRoleHint
-	if state == caseCurrent && entry == "/steamai" {
-		hint += " 本次从已建项目开新上下文，不是续聊。接班入口在本项目 .claude/skills/steamai/SKILL.md 的「现有项目：接班与换班」。"
+	if !unverified.skill {
+		hint += commanderSkillHint
 	}
+	if state == caseCurrent && entry == "/steamai" {
+		hint += " 本次从已建项目开新上下文，不是续聊。"
+		if unverified.skill {
+			entry = "核对 .steamai-vnext/CLAUDE.md 的交接和启动检查结果，报告能确认的现状和缺口，不重放未明动作。"
+		} else {
+			hint += "接班入口在本项目 .claude/skills/steamai/SKILL.md 的「现有项目：接班与换班」。"
+		}
+	}
+	hint += unverified.warning()
 	if len(notes) > 0 {
 		hint += launchNotesHint(notes)
 	}
@@ -514,6 +527,31 @@ func (a *app) openCommander(entry string) error {
 		CommanderLock:    lease.handle,
 		OpenMemberWindow: a.memberWindowOpener(caseRoot, identity, os.Getenv("CLAUDE_CONFIG_DIR")),
 	}, a.stdin, a.stdout, a.stderr)
+}
+
+type unverifiedRules struct{ skill, pack bool }
+
+func inspectRuleNotes(notes []casebootstrap.LaunchNote) unverifiedRules {
+	var bad unverifiedRules
+	for _, note := range notes {
+		bad.skill = bad.skill || note.UnverifiedSkill
+		bad.pack = bad.pack || note.UnverifiedPack
+	}
+	return bad
+}
+
+func (bad unverifiedRules) warning() string {
+	var text string
+	if bad.skill {
+		text += "不采信项目 skill 和合同。"
+	}
+	if bad.pack {
+		text += "不采信固定包（含 common 协作规则）。"
+	}
+	if text == "" {
+		return ""
+	}
+	return "\n以下规则未通过核对，即使其他文件或旧会话引用也" + text + "仅在已确认的授权和任务内处理不受影响的部分。"
 }
 
 // 启动时查到的问题不拦门：打印在控制台并写进本次会话提示，由 Commander 对照处理。
@@ -606,7 +644,7 @@ func memberLaunchOptions(args []string) (memberLaunch, error) {
 }
 
 func (a *app) openMember(opts memberLaunch) error {
-	caseRoot, member, err := a.memberProcess(opts.name)
+	caseRoot, member, _, err := a.memberProcess(opts.name)
 	if err != nil {
 		return err
 	}
@@ -649,7 +687,7 @@ func (a *app) handoffMember(args []string) error {
 	if err != nil {
 		return err
 	}
-	member, err := a.memberProcessAt(root, name)
+	member, _, err := a.memberProcessAt(root, name)
 	if err != nil {
 		return err
 	}
@@ -692,7 +730,7 @@ func (a *app) memberWindowOpener(root, id, configDir string) func(memberWindowRe
 		if currentID, err := a.platform.CaseIdentity(root); err != nil || currentID != id {
 			return errors.New("成员窗口所属项目已改变")
 		}
-		member, err := a.memberProcessAt(root, r.Name)
+		member, _, err := a.memberProcessAt(root, r.Name)
 		if err != nil {
 			return err
 		}
@@ -751,19 +789,27 @@ func (a *app) memberSession(args []string) error {
 	switch args[7] {
 	case "--continue":
 	case "--new-session":
-		prompt = memberInitialPrompt
+		prompt = memberInitialTask
 	case memberHandoffMode:
-		prompt = memberHandoffPrompt
+		prompt = memberHandoffTask
 	default:
 		return errors.New("内部成员会话参数无效")
 	}
 	// 父启动器已按席位冻结模型与强度，不从 WezTerm server 环境或磁盘再次取值。
 	choice, name := launchModel{args[3], args[5]}, args[6]
-	caseRoot, spec, err := a.memberProcess(name)
+	caseRoot, spec, notes, err := a.memberProcess(name)
 	if err != nil {
 		return err
 	}
+	unverified := inspectRuleNotes(notes)
 	hint := memberRoleHint
+	if !unverified.pack {
+		hint += memberPolicyHint
+	}
+	hint += memberReportHint + unverified.warning()
+	if prompt != "" && !unverified.skill {
+		prompt += memberHandoffGuide
+	}
 	// 自己的任务文件超预算，只有本人能瘦身；主档归 Commander 管，不在这里提醒成员。
 	for _, size := range casebootstrap.DocSizes(caseRoot, []casebootstrap.RosterMember{{Name: name}}) {
 		if !size.IsCaseDoc() && size.OverBudget() {
@@ -790,21 +836,21 @@ func (a *app) memberSession(args []string) error {
 	return a.platform.RunAttached(spec, a.stdin, a.stdout, a.stderr)
 }
 
-func (a *app) memberProcess(name string) (string, processSpec, error) {
+func (a *app) memberProcess(name string) (string, processSpec, []casebootstrap.LaunchNote, error) {
 	root, err := a.cwd()
 	if err != nil {
-		return "", processSpec{}, err
+		return "", processSpec{}, nil, err
 	}
 	root, err = filepath.Abs(root)
 	if err != nil {
-		return "", processSpec{}, err
+		return "", processSpec{}, nil, err
 	}
-	spec, err := a.memberProcessAt(root, name)
-	return root, spec, err
+	spec, notes, err := a.memberProcessAt(root, name)
+	return root, spec, notes, err
 }
 
-func (a *app) memberProcessAt(caseRoot, name string) (processSpec, error) {
-	fail := func(err error) (processSpec, error) { return processSpec{}, err }
+func (a *app) memberProcessAt(caseRoot, name string) (processSpec, []casebootstrap.LaunchNote, error) {
+	fail := func(err error) (processSpec, []casebootstrap.LaunchNote, error) { return processSpec{}, nil, err }
 	if !memberNamePattern.MatchString(name) {
 		return fail(errors.New("成员名称无效"))
 	}
@@ -818,7 +864,7 @@ func (a *app) memberProcessAt(caseRoot, name string) (processSpec, error) {
 	if state != caseCurrent {
 		return fail(errors.New("只能从已建的 STeamAI 项目启动成员"))
 	}
-	// 框架文件的问题不影响成员。名单或人数不可靠时不开成员：是否放行要按这两样判断。
+	// 名单或人数不可靠时不开成员。规则文件的问题只影响会话导航，不挡启动。
 	for _, note := range notes {
 		if note.BlocksMembers {
 			return fail(fmt.Errorf("%s；修正前不启动成员", note.Text))
@@ -845,7 +891,7 @@ func (a *app) memberProcessAt(caseRoot, name string) (processSpec, error) {
 		Path: claude,
 		Dir:  memberRoot,
 		Env:  withoutEnvironment(os.Environ(), "CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", memberWindowAddressEnv),
-	}, nil
+	}, notes, nil
 }
 
 func rejectCaseInsideSource(caseRoot, source string) error {
