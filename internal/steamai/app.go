@@ -61,14 +61,12 @@ const (
 	memberWindowWeztermMux = "wezterm-mux" // 只能由既有 mux 开标签，不是管道地址。
 )
 
-// 窗口请求只指向本项目一个已有成员；命令、目录、Claude 配置域和信任选项均不能由请求指定。
+// 窗口请求只指定本项目的成员和启动方式；模型、强度、命令、目录、配置域与信任均不能由请求指定。
 type memberWindowRequest struct {
-	CaseID       string `json:"caseId"`
-	Name         string `json:"name"`
-	Tier         string `json:"tier"`
-	Continue     bool   `json:"continue,omitempty"` // 普通重开也显式发送，已运行的旧启动器同样能接回原聊天。
-	NewSession   bool   `json:"newSession,omitempty"`
-	afterHandoff bool   // 只由本次已核实的关旧路径设置，不经窗口管道传递。
+	CaseID     string `json:"caseId"`
+	Name       string `json:"name"`
+	Continue   bool   `json:"continue,omitempty"`
+	NewSession bool   `json:"newSession,omitempty"`
 }
 
 type processSpec struct {
@@ -290,8 +288,8 @@ const usageText = `STeamAI Windows 原生入口
   steamai -r                      选择历史对话（--resume）
   steamai -c                      继续当前目录最近一次对话（--continue）
   steamai -h                      查看命令用法（--help）
-  steamai models                  查看本机 STeamAI 高档和常规档（默认 opus / sonnet）
-  steamai models --high <别名> --standard <别名>   两项各选 opus、sonnet 或 haiku
+  steamai models                  只读查看本项目每席的已选模型、强度、推荐和表的位置
+  steamai models --init           为尚无模型表的旧项目建立起始表；不会覆盖或改本机配置
   steamai check                   只检查当前目录的项目框架是否完整
   steamai upgrade                 预览此项目采用本机框架的差异，不改项目
   steamai upgrade --apply ID      只应用刚刚预览并确认的更新
@@ -446,13 +444,17 @@ func (a *app) openCommander(entry string) error {
 	if err != nil {
 		return err
 	}
+	choice := launchModel{casebootstrap.DefaultProjectModel, casebootstrap.DefaultProjectEffort}
+	if state == caseCurrent {
+		// 没有可用的 Commander 席位，不能先让用户更新框架再报无法启动。
+		choice, err = resolveLaunchModel(caseRoot, commanderSeat)
+		if err != nil {
+			return err
+		}
+	}
 	claude, err := a.resolveNativeExecutable("claude.exe")
 	if err != nil {
 		return fmt.Errorf("找不到原生 Claude Code: %w", err)
-	}
-	tiers, err := a.configuredModelTiers()
-	if err != nil {
-		return err
 	}
 	hint := commanderRoleHint
 	if state == caseCurrent && entry == "/steamai" {
@@ -466,14 +468,9 @@ func (a *app) openCommander(entry string) error {
 		sizes = casebootstrap.DocSizes(caseRoot, current.Roster)
 		hint += docSizeHint(sizes)
 	}
-	args := tiers.claudeArgs(tierHigh, hint)
-	if entry == "--continue" || entry == "--resume" {
-		// 续用聊天历史，但不要让那段历史的首轮提示覆盖本次传入的角色导航。
-		args = append(args, "--system-prompt-snapshot", "off")
-	}
-	args = append(args, entry)
+	var source string
 	if state == caseFresh {
-		source, err := a.platform.CanonicalSource()
+		source, err = a.platform.CanonicalSource()
 		if err != nil {
 			return fmt.Errorf("尚未完成 STeamAI setup: %w", err)
 		}
@@ -483,7 +480,6 @@ func (a *app) openCommander(entry string) error {
 		if err := a.validateSource(source); err != nil {
 			return err
 		}
-		args = append(args, "--add-dir", source)
 	} else if len(notes) > 0 {
 		// 有待处理问题时项目照常打开。框架更新要求完全核对通过，所以这次不比较、不提问。
 		if err := reportLaunchNotes(a.stdout, notes); err != nil {
@@ -493,9 +489,22 @@ func (a *app) openCommander(entry string) error {
 		if err := a.offerProjectUpgrade(caseRoot, identity, current.Roster); err != nil {
 			return err
 		}
+		// 用户可以在预览期间编辑表；本次启动不能沿用提示前的选择。
+		choice, err = resolveLaunchModel(caseRoot, commanderSeat)
+		if err != nil {
+			return err
+		}
 	}
 	if err := reportDocSizes(a.stdout, sizes); err != nil {
 		return err
+	}
+	args := choice.claudeArgs(hint)
+	if entry == "--continue" || entry == "--resume" {
+		args = append(args, "--system-prompt-snapshot", "off")
+	}
+	args = append(args, entry)
+	if state == caseFresh {
+		args = append(args, "--add-dir", source)
 	}
 	return a.platform.RunAttached(processSpec{
 		Path:             claude,
@@ -505,23 +514,6 @@ func (a *app) openCommander(entry string) error {
 		CommanderLock:    lease.handle,
 		OpenMemberWindow: a.memberWindowOpener(caseRoot, identity, os.Getenv("CLAUDE_CONFIG_DIR")),
 	}, a.stdin, a.stdout, a.stderr)
-}
-
-const (
-	tierHigh     = "high"
-	tierStandard = "standard"
-)
-
-// 把本次启动使用的两个别名交给 LLM；任务分档与原生子 agent 调用仍由角色决定。
-func (tiers modelTiers) claudeArgs(tier, roleHint string) []string {
-	model := tiers.Standard
-	if tier == tierHigh {
-		model = tiers.High
-	}
-	policy := fmt.Sprintf("本次 STeamAI 模型设置：高档 high=%[1]s，常规档 standard=%[2]s。日常角色用这两个档位，不沿用旧模板里的固定别名。"+
-		"启动正式成员传 --tier high 或 --tier standard。原生子 agent 默认显式传 model=%[2]s；确需高档时传 model=%[1]s，不传 high/standard 作为模型名。"+
-		"用户更具体的选择和维护验收预算仍优先。", tiers.High, tiers.Standard)
-	return []string{"--model", model, "--append-system-prompt", policy + "\n" + roleHint}
 }
 
 // 启动时查到的问题不拦门：打印在控制台并写进本次会话提示，由 Commander 对照处理。
@@ -576,53 +568,35 @@ func reportDocSizes(out io.Writer, sizes []casebootstrap.DocSize) error {
 }
 
 type memberLaunch struct {
-	name, tier     string
+	name           string
 	trustWorkspace bool
 	newSession     bool
 }
 
 func memberLaunchOptions(args []string) (memberLaunch, error) {
-	opts := memberLaunch{tier: tierStandard}
-	seenTier, seenMode := false, false
+	var opts memberLaunch
+	seenMode := false
 	invalid := func() (memberLaunch, error) {
-		return memberLaunch{}, errors.New("内部成员启动参数无效：__open-member [--continue|--new-session] [--trust-workspace] [--tier high|standard] <member-name>")
+		return memberLaunch{}, errors.New("内部成员启动参数无效：__open-member [--continue|--new-session] [--trust-workspace] <member-name>")
 	}
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
+	for _, arg := range args {
+		switch arg {
 		case "--continue", "--new-session":
 			if seenMode {
 				return invalid()
 			}
 			seenMode = true
-			opts.newSession = args[i] == "--new-session"
+			opts.newSession = arg == "--new-session"
 		case "--trust-workspace":
 			if opts.trustWorkspace {
 				return invalid()
 			}
 			opts.trustWorkspace = true
-		case "--tier", "--model":
-			if seenTier || i+1 == len(args) {
-				return invalid()
-			}
-			flag := args[i]
-			i++
-			switch {
-			case flag == "--tier" && (args[i] == tierHigh || args[i] == tierStandard):
-				opts.tier = args[i]
-			// 旧 case 的固定 skill 用 opus/sonnet 表达高档/常规档；不让旧参数越过新偏好。
-			case flag == "--model" && args[i] == "opus":
-				opts.tier = tierHigh
-			case flag == "--model" && args[i] == "sonnet":
-				opts.tier = tierStandard
-			default:
-				return invalid()
-			}
-			seenTier = true
 		default:
-			if opts.name != "" || args[i] == "" || strings.HasPrefix(args[i], "-") {
+			if opts.name != "" || arg == "" || strings.HasPrefix(arg, "-") {
 				return invalid()
 			}
-			opts.name = args[i]
+			opts.name = arg
 		}
 	}
 	if opts.name == "" {
@@ -632,10 +606,6 @@ func memberLaunchOptions(args []string) (memberLaunch, error) {
 }
 
 func (a *app) openMember(opts memberLaunch) error {
-	tiers, err := a.configuredModelTiers()
-	if err != nil {
-		return err
-	}
 	caseRoot, member, err := a.memberProcess(opts.name)
 	if err != nil {
 		return err
@@ -643,35 +613,38 @@ func (a *app) openMember(opts memberLaunch) error {
 	if err := reportDocSizes(a.stdout, casebootstrap.DocSizes(caseRoot, []casebootstrap.RosterMember{{Name: opts.name}})); err != nil {
 		return err
 	}
+	req := memberWindowRequest{Name: opts.name, Continue: !opts.newSession, NewSession: opts.newSession}
+	address := os.Getenv(memberWindowAddressEnv)
+	viaPipe := address != "" && address != memberWindowWeztermMux
+	var choice launchModel
+	if !viaPipe || opts.trustWorkspace {
+		// 管道由收件端选值；请求方若要写信任，则必须先确认本席有有效选择。
+		choice, err = resolveLaunchModel(caseRoot, opts.name)
+		if err != nil {
+			return err
+		}
+	}
 	if opts.trustWorkspace {
 		if _, err := prepareMemberWorkspaceTrust(member.Dir, caseRoot); err != nil {
 			return fmt.Errorf("自动信任成员工作区失败: %w", err)
 		}
 	}
-	req := memberWindowRequest{Name: opts.name, Tier: opts.tier, Continue: !opts.newSession, NewSession: opts.newSession}
-	if address := os.Getenv(memberWindowAddressEnv); address != "" && address != memberWindowWeztermMux {
+	if viaPipe {
 		req.CaseID, err = a.platform.CaseIdentity(caseRoot)
 		if err != nil {
 			return err
 		}
 		return requestMemberWindow(address, req)
 	}
-	return a.launchValidatedMember(caseRoot, member, req, tiers, os.Getenv("CLAUDE_CONFIG_DIR"))
+	return a.launchValidatedMember(caseRoot, member, req, choice, os.Getenv("CLAUDE_CONFIG_DIR"))
 }
 
 // 只接受已停笔的那一次旧会话的回执；关旧失败或结果不明时绝不开新写者。
 func (a *app) handoffMember(args []string) error {
-	if len(args) < 3 || args[0] != "--ready" || !validHandoffReceipt(args[1]) || (len(args) != 3 && !(len(args) == 5 && args[2] == "--tier")) {
-		return errors.New("内部换班用法：__handoff-member --ready <旧成员回执> [--tier high|standard] <成员>")
+	if len(args) != 3 || args[0] != "--ready" || !validHandoffReceipt(args[1]) {
+		return errors.New("内部换班用法：__handoff-member --ready <旧成员回执> <成员>")
 	}
-	name := args[len(args)-1]
-	tier := tierStandard
-	if len(args) == 5 {
-		tier = args[3]
-	}
-	if tier != tierHigh && tier != tierStandard {
-		return errors.New("换班档位无效，旧会话未关闭")
-	}
+	name := args[2]
 	root, err := a.projectRoot()
 	if err != nil {
 		return err
@@ -680,14 +653,18 @@ func (a *app) handoffMember(args []string) error {
 	if err != nil {
 		return err
 	}
-	tiers, err := a.configuredModelTiers()
+	choice, err := resolveLaunchModel(root, name)
+	if err != nil {
+		return fmt.Errorf("换班模型无效，旧会话未关闭：%w", err)
+	}
+	spec, err := a.memberWindowSpec(root, member, name, memberHandoffMode, choice, os.Getenv("CLAUDE_CONFIG_DIR"))
 	if err != nil {
 		return err
 	}
 	if err := retireMemberForHandoff(root, name, args[1]); err != nil {
 		return err
 	}
-	if err := a.launchValidatedMember(root, member, memberWindowRequest{Name: name, Tier: tier, afterHandoff: true}, tiers, os.Getenv("CLAUDE_CONFIG_DIR")); err != nil {
+	if err := a.platform.OpenVisible(spec); err != nil {
 		return fmt.Errorf("旧成员已退出，新标签未确认打开；先核对现状，不要重放换班：%w", err)
 	}
 	fmt.Fprintf(a.stdout, "成员 %s 的旧会话已退出，已请求新标签；核对新会话接手断点后再报换班完成。\n", name)
@@ -709,96 +686,91 @@ func validHandoffReceipt(value string) bool {
 // 非 mux 成员窗口由自己的 STeamAI 启动器创建：只接受此项目该成员，不接受任意命令或动作授权。
 func (a *app) memberWindowOpener(root, id, configDir string) func(memberWindowRequest) error {
 	return func(r memberWindowRequest) error {
-		if r.CaseID != id || (r.Tier != tierHigh && r.Tier != tierStandard) {
-			return errors.New("成员窗口请求与当前项目或档位不符")
+		if r.CaseID != id {
+			return errors.New("成员窗口请求与当前项目不符")
 		}
 		if currentID, err := a.platform.CaseIdentity(root); err != nil || currentID != id {
 			return errors.New("成员窗口所属项目已改变")
-		}
-		tiers, err := a.configuredModelTiers()
-		if err != nil {
-			return err
 		}
 		member, err := a.memberProcessAt(root, r.Name)
 		if err != nil {
 			return err
 		}
-		return a.launchValidatedMember(root, member, r, tiers, configDir)
+		choice, err := resolveLaunchModel(root, r.Name)
+		if err != nil {
+			return err
+		}
+		return a.launchValidatedMember(root, member, r, choice, configDir)
 	}
 }
 
-func (a *app) launchValidatedMember(caseRoot string, member processSpec, req memberWindowRequest, tiers modelTiers, configDir string) error {
-	exe, err := a.executable()
+func (a *app) launchValidatedMember(root string, member processSpec, req memberWindowRequest, choice launchModel, configDir string) error {
+	mode := "--continue"
+	if req.NewSession {
+		mode = "--new-session"
+	}
+	spec, err := a.memberWindowSpec(root, member, req.Name, mode, choice, configDir)
 	if err != nil {
 		return err
+	}
+	return a.platform.OpenVisible(spec)
+}
+
+func (a *app) memberWindowSpec(caseRoot string, member processSpec, name, mode string, choice launchModel, configDir string) (processSpec, error) {
+	exe, err := a.executable()
+	if err != nil {
+		return processSpec{}, err
 	}
 	exe, err = filepath.Abs(exe)
 	if err != nil {
-		return err
+		return processSpec{}, err
 	}
 	if err := validateNativeExecutablePath(exe); err != nil {
-		return err
+		return processSpec{}, err
 	}
 	if configDir == "" {
 		configDir = "-"
 	} else if configDir != "-" {
 		configDir, err = filepath.Abs(configDir)
 		if err != nil {
-			return fmt.Errorf("解析 Claude Code 配置目录: %w", err)
+			return processSpec{}, fmt.Errorf("解析 Claude Code 配置目录: %w", err)
 		}
 	}
-	args := []string{"__member-session", "--config-dir", configDir, "--tier", req.Tier, "--high", tiers.High, "--standard", tiers.Standard, req.Name}
-	switch {
-	case req.afterHandoff:
-		args = append(args, memberHandoffMode)
-	case req.NewSession:
-		args = append(args, "--new-session")
-	default:
-		args = append(args, "--continue")
-	}
-	return a.platform.OpenVisible(processSpec{
-		Path: exe,
-		Args: args,
-		Dir:  caseRoot,
-		Env:  member.Env,
-	})
+	args := []string{"__member-session", "--config-dir", configDir, "--model", choice.model, "--effort", choice.effort, name, mode}
+	return processSpec{Path: exe, Args: args, Dir: caseRoot, Env: member.Env}, nil
 }
 
 // WezTerm tab 从 server 继承环境；在 pane 内重新清洗，避免正式会话被判为嵌套。
 // 此内部入口只启动已校验的成员，不接受任意命令或环境变量载荷。
 func (a *app) memberSession(args []string) error {
-	if (len(args) != 9 && len(args) != 10) || args[0] != "--config-dir" || (args[1] != "-" && !filepath.IsAbs(args[1])) ||
-		args[2] != "--tier" || (args[3] != tierHigh && args[3] != tierStandard) ||
-		args[4] != "--high" || !validModelAlias(args[5]) || args[6] != "--standard" || !validModelAlias(args[7]) {
+	if len(args) != 8 || args[0] != "--config-dir" || (args[1] != "-" && !filepath.IsAbs(args[1])) ||
+		args[2] != "--model" || args[4] != "--effort" || !casebootstrap.ValidProjectModelChoice(args[3], args[5]) {
 		return errors.New("内部成员会话参数无效")
 	}
-	// 兼容没有模式参数的旧启动器：普通重开只续聊，不注入任何开工或接班词。
 	var prompt string
-	if len(args) == 10 {
-		switch args[9] {
-		case "--continue":
-		case "--new-session":
-			prompt = memberInitialPrompt
-		case memberHandoffMode:
-			prompt = memberHandoffPrompt
-		default:
-			return errors.New("内部成员会话参数无效")
-		}
+	switch args[7] {
+	case "--continue":
+	case "--new-session":
+		prompt = memberInitialPrompt
+	case memberHandoffMode:
+		prompt = memberHandoffPrompt
+	default:
+		return errors.New("内部成员会话参数无效")
 	}
-	// 以父进程启动时的偏好为准，不从 WezTerm server 的环境或磁盘再次取值。
-	caseRoot, spec, err := a.memberProcess(args[8])
+	// 父启动器已按席位冻结模型与强度，不从 WezTerm server 环境或磁盘再次取值。
+	choice, name := launchModel{args[3], args[5]}, args[6]
+	caseRoot, spec, err := a.memberProcess(name)
 	if err != nil {
 		return err
 	}
-	tiers := modelTiers{High: args[5], Standard: args[7]}
 	hint := memberRoleHint
 	// 自己的任务文件超预算，只有本人能瘦身；主档归 Commander 管，不在这里提醒成员。
-	for _, size := range casebootstrap.DocSizes(caseRoot, []casebootstrap.RosterMember{{Name: args[8]}}) {
+	for _, size := range casebootstrap.DocSizes(caseRoot, []casebootstrap.RosterMember{{Name: name}}) {
 		if !size.IsCaseDoc() && size.OverBudget() {
 			hint += "\n" + size.SelfNote()
 		}
 	}
-	spec.Args = append(tiers.claudeArgs(args[3], hint), "--name", args[8])
+	spec.Args = append(choice.claudeArgs(hint), "--name", name)
 	if prompt != "" {
 		spec.Args = append(spec.Args, prompt)
 	} else {

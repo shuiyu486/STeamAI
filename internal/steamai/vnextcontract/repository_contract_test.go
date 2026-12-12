@@ -48,6 +48,7 @@ func TestRepositoryHasOnlyTheNativeWindowsProductShell(t *testing.T) {
 		"internal/steamai/casebootstrap/current.go":          true,
 		"internal/steamai/casebootstrap/path.go":             true,
 		"internal/steamai/casebootstrap/preview.go":          true,
+		"internal/steamai/casebootstrap/project_models.go":   true,
 		"internal/steamai/casebootstrap/reparse_other.go":    true,
 		"internal/steamai/casebootstrap/reparse_windows.go":  true,
 		"internal/steamai/casebootstrap/source.go":           true,
@@ -75,7 +76,7 @@ func TestRepositoryHasOnlyTheNativeWindowsProductShell(t *testing.T) {
 		"internal/steamai/learningbatch/preview.go":          true,
 		"internal/steamai/learningbatch/sourcechain.go":      true,
 		"internal/steamai/learningbatch/types.go":            true,
-		"internal/steamai/model_tiers.go":                    true,
+		"internal/steamai/launch_model.go":                   true,
 
 		// 仅此项目的显式更新：预览、身份字段、同卷发布与 Windows 占用检查。
 		"internal/steamai/project_upgrade.go":                       true,

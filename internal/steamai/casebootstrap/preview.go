@@ -115,6 +115,7 @@ func buildWrites(source frozenSource, caseRoot string, facts Facts) ([]PlannedWr
 		return nil, nil, "", fmt.Errorf("Fresh case template identity 无效: %w", err)
 	}
 	writes = append(writes, generatedWrite("case", ".steamai-vnext/CLAUDE.md", []byte(caseFile)))
+	writes = append(writes, generatedWrite("models", ProjectModelsRel, renderProjectModels(facts.projectModelRows())))
 	writes = append(writes, generatedWrite("artifact-index", ".steamai-vnext/artifacts/index.md", []byte("# Artifact Index\n\nNo artifacts indexed.\n")))
 	for _, member := range facts.Members {
 		memberFile, err := renderMember(source, facts.Pack, member)
@@ -136,6 +137,7 @@ func buildWrites(source frozenSource, caseRoot string, facts Facts) ([]PlannedWr
 	}
 	generated := map[string]string{
 		"case":           ".steamai-vnext/CLAUDE.md",
+		"models":         ProjectModelsRel,
 		"artifact-index": ".steamai-vnext/artifacts/index.md",
 		"snapshot":       ".steamai-vnext/pack-snapshot/snapshot.yml",
 	}

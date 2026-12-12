@@ -30,15 +30,16 @@ var (
 )
 
 type Facts struct {
-	Name          string        `json:"name"`
-	Goal          string        `json:"goal"`
-	Authorization string        `json:"authorization"`
-	Prohibited    string        `json:"prohibited"`
-	Stop          string        `json:"stop"`
-	Pack          string        `json:"pack"`
-	AuxPack       string        `json:"auxPack,omitempty"`
-	TeamLimit     string        `json:"teamLimit,omitempty"`
-	Members       []MemberFacts `json:"members"`
+	Name          string            `json:"name"`
+	Goal          string            `json:"goal"`
+	Authorization string            `json:"authorization"`
+	Prohibited    string            `json:"prohibited"`
+	Stop          string            `json:"stop"`
+	Pack          string            `json:"pack"`
+	AuxPack       string            `json:"auxPack,omitempty"`
+	TeamLimit     string            `json:"teamLimit,omitempty"`
+	Members       []MemberFacts     `json:"members"`
+	Models        []ProjectModelRow `json:"models,omitempty"`
 }
 
 type MemberFacts struct {
@@ -125,7 +126,7 @@ func DecodeFacts(reader io.Reader) (Facts, error) {
 		}
 		return Facts{}, fmt.Errorf("解析 Fresh facts 结尾: %w", err)
 	}
-	// 选择 pack 或自定容量不能依赖重复键的最后一个值；大小写别名也算重复。
+	// pack、容量和启动模型不能依赖重复键的最后一个值；大小写别名也算重复。
 	selection := json.NewDecoder(bytes.NewReader(data))
 	if token, err := selection.Token(); err != nil || token != json.Delim('{') {
 		return Facts{}, errors.New("Fresh facts 必须是 JSON object")
@@ -141,12 +142,18 @@ func DecodeFacts(reader io.Reader) (Facts, error) {
 			return Facts{}, err
 		}
 		key := strings.ToLower(token.(string))
-		if key != "pack" && key != "auxpack" && key != "teamlimit" {
+		switch key {
+		case "models":
+			if token != key || seen[key] || len(value) == 0 || value[0] != '[' {
+				return Facts{}, errors.New("Fresh facts models 必须是唯一的小写键和非空数组")
+			}
+		case "pack", "auxpack", "teamlimit":
+			var s string
+			if seen[key] || json.Unmarshal(value, &s) != nil || s == "" || (key != "teamlimit" && !packNamePattern.MatchString(s)) {
+				return Facts{}, fmt.Errorf("Fresh facts %s 无效、显式为空或重复", key)
+			}
+		default:
 			continue
-		}
-		var s string
-		if seen[key] || json.Unmarshal(value, &s) != nil || s == "" || (key != "teamlimit" && !packNamePattern.MatchString(s)) {
-			return Facts{}, fmt.Errorf("Fresh facts %s 无效、显式为空或重复", key)
 		}
 		seen[key] = true
 	}
@@ -203,7 +210,23 @@ func (facts Facts) Validate() error {
 			return fmt.Errorf("Reviewer %s 的 allowedWrites 必须只包含 ../../reviews/ 或 ../../evaluations/attestations/ 下的 exact 文件", member.Name)
 		}
 	}
-	return checkTeamLimit(facts.effectiveTeamLimit(), executors, reviewers)
+	if err := checkTeamLimit(facts.effectiveTeamLimit(), executors, reviewers); err != nil {
+		return err
+	}
+	if facts.Models != nil {
+		if err := validateProjectModelRows(facts.Models); err != nil {
+			return err
+		}
+		if len(facts.Models) != len(seen)+1 {
+			return errors.New("Fresh models 须为 Commander 和每个已登记成员各列一行")
+		}
+		for _, row := range facts.Models {
+			if row.Name != "Commander" && !seen[row.Name] {
+				return fmt.Errorf("Fresh models 成员 %s 不在正式名单中", row.Name)
+			}
+		}
+	}
+	return nil
 }
 
 func validatePackSelection(pack, auxPack string) error {

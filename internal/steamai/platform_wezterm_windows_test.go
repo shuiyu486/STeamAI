@@ -85,7 +85,7 @@ func installRunningWeztermCLI(t *testing.T) string {
 func weztermMemberSpec() processSpec {
 	return processSpec{
 		Path: `C:\Users\demo\AppData\Local\STeamAI\bin\steamai.exe`,
-		Args: []string{"__member-session", "--config-dir", `C:\Users\demo\.claude-custom`, "--tier", "standard", "--high", "sonnet", "--standard", "haiku", "alice"},
+		Args: []string{"__member-session", "--config-dir", `C:\Users\demo\.claude-custom`, "--model", "haiku", "--effort", "medium", "alice", "--continue"},
 		Dir:  `C:\AI\cases\demo`,
 		Env:  []string{"PATH=C:\\Windows", "WEZTERM_PANE=7", "WEZTERM_UNIX_SOCKET=" + `C:\Users\demo\.local\share\wezterm\gui-sock-23052`},
 	}

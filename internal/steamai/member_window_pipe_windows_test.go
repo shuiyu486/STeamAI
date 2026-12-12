@@ -9,7 +9,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,13 +19,15 @@ import (
 	"testing"
 	"time"
 	"unsafe"
+
+	"github.com/shuiyu486/STeamAI/internal/steamai/casebootstrap"
 )
 
 const memberWindowPipeHelperEnv = "STEAMAI_TEST_MEMBER_WINDOW_PIPE_HELPER"
 
 var (
 	procMemberWindowTestHandleCount = kernel32.NewProc("GetProcessHandleCount")
-	memberWindowFixture             = memberWindowRequest{CaseID: "00000000:0000000000000001", Name: "static-analysis", Tier: tierStandard}
+	memberWindowFixture             = memberWindowRequest{CaseID: "00000000:0000000000000001", Name: "static-analysis", Continue: true}
 )
 
 func memberWindowFrame(body string) []byte {
@@ -94,6 +98,47 @@ func TestMemberWindowPipeDeliversOneRequestPerConnection(t *testing.T) {
 	}
 }
 
+func TestMemberWindowPipeReadsSeatAtReceipt(t *testing.T) {
+	root, _ := prepareTrustedMemberCase(t, "worker")
+	p := &fakePlatform{supported: true}
+	a := testApp(t, p, root, makeFakeExecutable(t, "claude.exe"))
+	id, _ := p.CaseIdentity(root)
+	open := a.memberWindowOpener(root, id, "-")
+	path := filepath.Join(root, casebootstrap.ProjectModelsRel)
+	rows := []casebootstrap.ProjectModelRow{
+		{Name: commanderSeat, Model: "sonnet", Effort: "default"},
+		{Name: "worker", Model: "haiku", Effort: "medium"},
+	}
+	address, stop, err := serveMemberWindows(func(r memberWindowRequest) error {
+		// 在请求发出和收件端处理之间改表：新会话取新值，续聊遇缺表则不开窗。
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+		if r.NewSession {
+			if err := casebootstrap.InitProjectModels(root, rows); err != nil {
+				return err
+			}
+		}
+		return open(r)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	t.Setenv(memberWindowAddressEnv, address)
+	if err := a.run([]string{"__open-member", "--new-session", "worker"}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"__member-session", "--config-dir", "-", "--model", "haiku", "--effort", "medium", "worker", "--new-session"}
+	if err := a.run([]string{"__open-member", "worker"}); err == nil || !strings.Contains(err.Error(), "steamai models --init") {
+		t.Fatalf("收件端缺表应提示初始化：%v", err)
+	}
+	stop()
+	if len(p.visible) != 1 || !slices.Equal(p.visible[0].Args, want) {
+		t.Fatalf("应按收件时的席位设置只打开一次：%v", p.visible)
+	}
+}
+
 func TestMemberWindowPipeStopsCleanlyAndReportsMissingLauncher(t *testing.T) {
 	var calls atomic.Int32
 	address, closeServer, err := serveMemberWindows(func(memberWindowRequest) error {
@@ -126,9 +171,14 @@ func TestMemberWindowPipeRejectsRequestsOutsideTheContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closeServer()
-	const head = `{"caseId":"c","name":"n","tier":"standard"`
+	const head = `{"caseId":"c","name":"n"`
 	for _, c := range []struct{ label, body, contains string }{
 		{"configDir", head + `,"configDir":"C:\\other"}`, "configDir"},
+		{"旧请求的档位", head + `,"tier":"standard"}`, `unknown field "tier"`},
+		{"旧协议标记", head + `,"projectModels":true}`, `unknown field "projectModels"`},
+		{"请求不能为另一席换模型", head + `,"model":"opus"}`, "unknown field"},
+		{"不能指定强度", head + `,"effort":"max"}`, "unknown field"},
+		{"不能自选模型表", head + `,"modelsPath":"other.md"}`, "unknown field"},
 		{"外部会话", head + `,"sessionId":"other"}`, "unknown field"},
 		{"续聊选项不是布尔值", head + `,"continue":"other"}`, "bool"},
 		{"模式冲突", head + `,"continue":true,"newSession":true}`, "互斥"},
@@ -138,7 +188,7 @@ func TestMemberWindowPipeRejectsRequestsOutsideTheContract(t *testing.T) {
 		{"不是对象", `["static-analysis"]`, ""},
 		{"多个对象", head + `}{}`, ""},
 		{"JSON null", `null`, "缺少"},
-		{"字段为空", `{"caseId":"c","name":"","tier":"standard"}`, "缺少"},
+		{"字段为空", `{"caseId":"c","name":""}`, "缺少"},
 		{"空请求", "", "长度"},
 	} {
 		reply := rawMemberWindowExchange(t, address, memberWindowFrame(c.body))
@@ -160,7 +210,7 @@ func TestMemberWindowPipeRejectsRequestsOutsideTheContract(t *testing.T) {
 
 func TestMemberWindowPipeReportsOpenFailureOnce(t *testing.T) {
 	var calls atomic.Int32
-	failure := errors.New("成员窗口请求与当前项目或档位不符")
+	failure := errors.New("成员窗口请求与当前项目不符")
 	address, closeServer, err := serveMemberWindows(func(memberWindowRequest) error {
 		calls.Add(1)
 		return failure
@@ -245,7 +295,7 @@ func memberWindowConcurrentRound(t *testing.T, open func(memberWindowRequest) er
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			results <- requestMemberWindow(address, memberWindowRequest{CaseID: "c", Name: fmt.Sprintf("member-%d", i), Tier: tierHigh})
+			results <- requestMemberWindow(address, memberWindowRequest{CaseID: "c", Name: fmt.Sprintf("member-%d", i), Continue: true})
 		}(i)
 	}
 	wg.Wait()

@@ -1,44 +1,51 @@
 package vnextcontract
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
 
 // 文本合同与 native argv 单测互补，不声称已通过前台或真实模型验收。
-func TestRoleTierConfigAndDesktopRouting(t *testing.T) {
+func TestProjectModelContractAndDesktopRouting(t *testing.T) {
 	repo := repoRoot(t)
+	const header = "| 成员名 | 启动模型 | 启动强度 | 推荐模型 / 强度 | 简要原因 |"
+	const inherit = "默认继承发起席位的模型和推理强度"
+	for _, rel := range []string{"vnext/templates/case/CLAUDE.md", "vnext/templates/member/CLAUDE.md"} {
+		if strings.Contains(readPrototypeFile(t, repo, rel), "| 启动模型 | 启动强度 |") {
+			t.Errorf("%s embeds project selections in an always-loaded role file", rel)
+		}
+	}
 	for rel, required := range map[string][]string{
 		"common/policies/agent-team.md": {
-			"steamai models", "--tier high|standard",
-			"%LOCALAPPDATA%\\STeamAI\\models.json", "允许同档",
-			"high=opus", "standard=sonnet",
-			"历史的 high / standard 角色意图",
-			"每批最多 3 个且不嵌套", "不修改全局模型配置",
+			".steamai-vnext/models.md", "只补新行", "Commander 只改推荐和理由", "只有用户明确指定才改已选值",
+			inherit, "每批最多 3 个且不嵌套", "不修改全局模型配置",
 			"不是计费硬上限", "已有会话不强切", "Agent(model=...)",
 		},
 		"common/policies/subagents.md": {
-			"每批最多 3 个且不嵌套", "standard 档", "Agent(model=...)",
+			inherit, "派发时不指定 `model`，也不单设强度", "不逐个入项目模型表", "用户明确要求不同模型",
+			"每批最多 3 个且不嵌套", "Agent(model=...)", "专用 agent 可自带固定模型或强度",
 			"fork 型子 agent 继承父会话模型", "不为此修改原生 Claude 环境",
 		},
 		"common/policies/context-budget.md": {"不在主会话重复执行", "不读取子 agent 完整 transcript"},
-		// 角色常驻处只留本会话的短任务判断；两档含义与模型参数在上面的固定 policy 验。
-		"vnext/templates/case/CLAUDE.md":   {"standard 档", "每批最多 3 个且不嵌套", "由负责人核验"},
-		"vnext/templates/member/CLAUDE.md": {"standard 档", "显式传启动提示里的别名", "每批最多 3 个且不嵌套"},
+		// 日常全文加载的说明只给导航和继承规则，不嵌入项目的模型表。
+		"vnext/templates/case/CLAUDE.md":   {"`models.md`", inherit, "每批最多 3 个且不嵌套", "由负责人核验"},
+		"vnext/templates/member/CLAUDE.md": {"默认继承本席位的模型和推理强度", "不逐个设置", "每批最多 3 个且不嵌套"},
 		".claude/skills/steamai/SKILL.md": {
-			"--tier high|standard", "steamai models", "%LOCALAPPDATA%\\STeamAI\\models.json",
-			"WezTerm", "common/tooling/windows-desktop-mcp.md",
-			"fork 型子 agent 继承父会话模型", "每批最多 3 个且不嵌套",
-			"claude --model <high 档当前别名>",
+			".steamai-vnext/models.md", "可选顶层 `models` 数组", "`{name,model,effort,recommendation,reason}`",
+			"`Commander` 和 `members` 每个 exact `name` 各一次", "启动值优先填用户已指定值", "Fresh exact preview 一次确认",
+			"`haiku|sonnet|opus`", "`default|low|medium|high|xhigh|max`", "Fresh facts 可省略 `models`", "为 Commander 和每名初始成员列出 `sonnet/default`",
+			"只改指定的成员和字段", "Commander 只改推荐和理由", "steamai models --init", "框架更新不覆表",
+			"steamai __open-member --new-session --trust-workspace <member-name>", "steamai __open-member --continue <member-name>",
+			"steamai __handoff-member --ready <回执> <成员>", "claude --model sonnet \"/steamai\" --add-dir <CANONICAL_SOURCE>",
+			"WezTerm", "common/tooling/windows-desktop-mcp.md", inherit, "fork 型子 agent 继承父会话模型", "每批最多 3 个且不嵌套",
 		},
 		"vnext/capabilities.md": {
-			"__member-session", "--tier <high|standard>", "--high <别名>", "--standard <别名>",
-			"CLAUDE_CONFIG_DIR", "不接受任意 exe/env 载荷", "--scope user", "--add-dir",
-			"steamai models", "models.json", "只接受 `opus`、`sonnet` 或 `haiku`",
-			"--append-system-prompt", "--model <所选别名>",
-			"历史的 high / standard 角色意图",
-			"不从 WezTerm server 环境或磁盘重新取值",
-			"不重映射", "不是计费硬上限", "Agent(model=...)",
+			header, "只有启动模型、启动强度参与请求", "`default` 不传 `--effort`", "CLI、模型和环境/网关", "不是不可变 snapshot，也不进入 learning",
+			"缺表时不启动，提示在项目根运行 `steamai models --init`", "为 Commander 和每名登记成员建立 `sonnet/default`", "已有表不覆盖",
+			"不读取、写入或删除旧机器模型文件", "拒绝 `--tier`", "`__open-member` 也拒绝 `--model`", "不写回项目表",
+			"__member-session", "CLAUDE_CONFIG_DIR", "不接受任意 exe/env 载荷", "--scope user", "--add-dir", "--append-system-prompt",
+			"不从 WezTerm server 环境或磁盘重新取值", "不重映射", "不是计费硬上限", inherit, "Agent(model=...)",
 		},
 		"common/policies/tool-adapters.md": {"../tooling/windows-desktop-mcp.md", "多个会话不得同时操作同一桌面"},
 		"common/policies/README.md":        {"../tooling/windows-desktop-mcp.md"},
@@ -50,18 +57,16 @@ func TestRoleTierConfigAndDesktopRouting(t *testing.T) {
 			"e90e5b02b3e545991f203ce93cefb436a326861657968591653fa254105dc85d",
 		},
 		"vnext/acceptance.md": {
-			"WezTerm live", "Desktop MCP", "参数机械验证不代替",
-			"steamai models", "models.json",
+			"WezTerm live", "Desktop MCP", "参数机械验证不代替", "框架更新不覆表",
+			"缺表时不启动", "成员入口拒绝 `--tier`", "`__open-member` 也拒绝 `--model`",
 		},
 		"README.md": {
-			"终端、模型和桌面操作", "需要新版 `steamai.exe`", "已有会话不强切",
-			"steamai models --high sonnet --standard haiku",
-			"steamai models --high opus --standard sonnet",
-			"恢复默认", "不是计费硬上限",
+			header, "终端、模型和桌面操作", "需要新版 `steamai.exe`", "已有会话不强切", "不是计费硬上限",
+			"手改表", "Commander 只改推荐和理由", "缺表时不启动", "steamai models --init", "不覆盖已有表", "不是迁移", "框架更新预览后按需选 `Y`", inherit,
 		},
 		"CLAUDE.md": {
-			"steamai models", "models.json", "不是计费硬上限",
-			"claude --model <high 档当前别名>",
+			".steamai-vnext/models.md", "只有用户明确指定才改已选值", "不进 snapshot 或 learning", "计费硬上限", inherit,
+			"claude --model sonnet \"/steamai\" --add-dir <CANONICAL_SOURCE>",
 		},
 	} {
 		text := readPrototypeFile(t, repo, rel)
@@ -71,10 +76,11 @@ func TestRoleTierConfigAndDesktopRouting(t *testing.T) {
 	}
 }
 
-// high/standard 是 STeamAI 档位名，不是 Claude 模型名：当前角色文档不得把档位当
-// `--model` 值、把别名当 `--tier` 值，也不得保留旧 `--model opus|sonnet` 入口形态。
+// 已停用的调用只作为历史验收记录保留，不能教成现行命令。
 func TestTierNamesNeverBecomeClaudeModelArguments(t *testing.T) {
 	repo := repoRoot(t)
+	oldMemberCommand := regexp.MustCompile("__(open|handoff)-member\\b[^`\n]*--(tier|model)\\b")
+	oldGlobalWrite := regexp.MustCompile(`steamai models[ \t]+--(high|standard)\b`)
 	for _, rel := range []string{
 		"README.md",
 		"CLAUDE.md",
@@ -88,6 +94,17 @@ func TestTierNamesNeverBecomeClaudeModelArguments(t *testing.T) {
 		"vnext/templates/member/CLAUDE.md",
 	} {
 		text := readPrototypeFile(t, repo, rel)
+		for line := range strings.SplitSeq(text, "\n") {
+			// 只排除明确标出的历史记录，不跳过现行验收步骤。
+			if rel == "vnext/acceptance.md" && strings.HasPrefix(line, "旧两档版的历史记录（不是现行用法）") {
+				continue
+			}
+			for _, obsolete := range []*regexp.Regexp{oldMemberCommand, oldGlobalWrite} {
+				if command := obsolete.FindString(line); command != "" {
+					t.Errorf("current role doc %s teaches a retired command: %s", rel, command)
+				}
+			}
+		}
 		for _, forbidden := range []string{
 			"--model high", "--model standard",
 			"--model opus|sonnet", "--model <opus或sonnet>",

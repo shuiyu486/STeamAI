@@ -129,9 +129,8 @@ func commanderHelperMain() int {
 		if address == "" {
 			return h.fail(errors.New("会话没有成员窗口通道"))
 		}
-		// 两档别名由启动器自己解析，请求只带固定成员身份与档位。
 		err := requestMemberWindow(address, memberWindowRequest{
-			Name: name, CaseID: fixtureCaseID, Tier: tierStandard,
+			Name: name, CaseID: fixtureCaseID, NewSession: true,
 		})
 		if err != nil {
 			return h.fail(err)

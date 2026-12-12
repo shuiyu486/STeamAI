@@ -17,7 +17,7 @@ fake platform、synthetic fixture、remote CI definition、cross-compile 或 `go
 
 ## Live 测试模型与预算
 
-以下规则只用于维护验收。日常使用时，Commander 用 high 档，成员按任务在 high / standard 两档中选择；这两档对应的 Claude Code 别名由 `steamai models` 配置。日常选档不改变维护测试预算，也不自动授权付费测试；仅检查启动参数不能验证实际服务返回的模型身份。
+以下规则只用于维护验收。日常项目的启动选择另见 `capabilities.md` 的「项目模型表」；项目表不改变维护测试预算，也不自动授权付费测试。仅检查启动参数不能验证实际服务返回的模型身份。
 
 - 测试默认使用当前配置的 `ANTHROPIC_DEFAULT_SONNET_MODEL`；仅极简探针或 headless 且 Sonnet 档无命令工具的场景降级 `ANTHROPIC_DEFAULT_HAIKU_MODEL`。Claude Code 显式传 `--model sonnet` / `--model haiku`，或该档位核验后冻结的实际模型值，不能不传参数而继承 `ANTHROPIC_MODEL`（用户 2026-10-25 指示：测试档位默认 Sonnet）。
 - 未经用户针对本次测试明确批准，不用 `ANTHROPIC_DEFAULT_OPUS_MODEL` 或其它顶级模型；通用“继续测试”不算高档模型授权。低成本映射缺失/不可用时报告，不自动升级。
@@ -79,13 +79,13 @@ STEAMAI_VNEXT_PERSISTENT_MULTISESSION_ACCEPTANCE=1 go test -count=1 -run TestLiv
 在一次性本机测试账户或明确可恢复的临时安装边界中，用真正构建的 `steamai-windows-amd64.exe` 完成：
 
 1. **setup**：默认路径与 `--source <TEMP_CHECKOUT>` 各一次；检查 installed exe、HKCU source/version/PATH ownership；新终端可解析 `steamai`。不使用 PowerShell/.cmd/.bat 产品脚本。
-2. **Fresh**：从外部普通临时项目运行 `steamai`；同一 Commander窗口看到 exact preview；确认前零写；用户对该 preview 明确批准后由 Commander 携带 exact synthetic confirmation 执行 Apply，project-local skill、contracts、pack/common snapshot与marker current。
+2. **Fresh**：从外部普通临时项目运行 `steamai`；同一 Commander 窗口看到含各席位启动值、推荐和理由的 exact preview，确认前零写；用户对该 preview 明确批准后由 Commander 携带 exact synthetic confirmation 执行 Apply，项目模型表按预览建立，project-local skill、contracts、pack/common snapshot 与 marker current。
 3. **Fresh drift**：改变 source或target后，旧确认失效且`.steamai-vnext/`不发布。
 4. **Visible member**：Commander调用 `steamai __open-member --new-session <name>`（首次创建该成员才显式新开）；屏幕上立即出现普通交互 Claude Code窗口，cwd是成员目录，case通过`--add-dir`可读。覆盖从 Claude shell 工具继承 `CLAUDE_CODE_CHILD_SESSION=1` 的真实启动：正式入口应移除该标记，成员正常保存原生 transcript，退出后能以同一 session 恢复；不得在验收脚本中预先删除标记或强设 `CLAUDE_CODE_FORCE_SESSION_PERSISTENCE` 掩盖产品缺陷。若用户另行明确关闭历史保存，应如实记录该设置边界，不强制覆盖。带 `--trust-workspace` 的启动用从未信任过的成员目录验收：不出现用户需点击的信任框，配置域其余 JSON 内容逐字节不变；信任锚定边界按三种布局分别验收——case 根即 git 仓库根（原生信任锚等于 case 根，允许自动信任）、case 位于仓库子目录（锚超出 case 授权，拒绝并给出可执行指引）、成员目录与 case 根之间存在嵌套仓库（锚超出 exact 成员，拒绝）。
    **正式成员重开**：在同一临时 Git 根、隔离 Claude 配置域，给成员 A、B 和根会话留下不同的标记。B 和根的历史更新时，从 case 根分别用 `__open-member --continue` 和不带模式开关的普通重开（其中一次带 `--trust-workspace`）重开 A：两条路径都核对原生 session ID 不变、本次请求带 A 的旧回复而不带 B/根的标记，未重发首次任务——普通重开不得把已有成员当首次启动。再在同目录混入一段新开的对话后核对恢复指引：不以「接最近一次」覆盖性猜测，由用户在成员目录用原生 `--resume` 选择早先那段；原生接不回旧历史时明确报告，不自动新开。分别检查原配置域和无旧历史的反例；开窗回执或相同 cwd 不能替代历史证据。无需重启机器，不读取真实项目的聊天。
-   **只换一个成员的上下文**：在讨论 A 时，用自然话请 Commander 让这个成员换个新会话继续，不提示命令。与意外重开（默认接回原对话）的路径分开验，两条子路径各自冻结输入。其一，A 仍在写时走换班：A 先把断点保存进有权写的位置并停笔，从自己成员目录运行 `steamai __handoff-ready` 取得一次性回执，用已核实原生消息把回执与断点位置发回；Commander 核对来源、exact cwd 与断点后，从项目根运行 `steamai __handoff-member --ready <回执> --tier <档位> A`，由产品一次关旧开新，全程不由用户代关旧标签。核对产品先确认 A 与 Commander 同窗且 A 独占该标签；旧标签真退出、成员目录空闲后才开新；新会话仍在 A 的目录、ID 不同，读到原任务与断点、回报接手并按暂停条件办理，请求里没有仅在旧聊天中的标记，关旧成功未回报接手前不报换班完成。其二，A 的旧会话已确认退出时，Commander 显式走 `--new-session` 新开兜底，同样从原任务与已保存断点接续。重放同一回执、旧标签已消失、非同窗、标签被拆分（其中的其它 pane 不被连带关闭）与旧版启动无回执（只保留断点、不自动关窗）都必须拒绝且不猜；不重开 Commander 或 B。只核对分发文本、启动参数或用脚本选定 A，都不算验证了模型对指代的理解。
+   **只换一个成员的上下文**：在讨论 A 时，用自然话请 Commander 让这个成员换个新会话继续，不提示命令。与意外重开（默认接回原对话）的路径分开验，两条子路径各自冻结输入。其一，A 仍在写时走换班：A 先把断点保存进有权写的位置并停笔，从自己成员目录运行 `steamai __handoff-ready` 取得一次性回执，用已核实原生消息把回执与断点位置发回；Commander 核对来源、exact cwd 与断点后，从项目根运行 `steamai __handoff-member --ready <回执> A`，由产品一次关旧开新，全程不由用户代关旧标签。核对产品先确认 A 与 Commander 同窗且 A 独占该标签；旧标签真退出、成员目录空闲后才开新；新会话仍在 A 的目录、ID 不同，读到原任务与断点、回报接手并按暂停条件办理，请求里没有仅在旧聊天中的标记，关旧成功未回报接手前不报换班完成。其二，A 的旧会话已确认退出时，Commander 显式走 `--new-session` 新开兜底，同样从原任务与已保存断点接续。重放同一回执、旧标签已消失、非同窗、标签被拆分（其中的其它 pane 不被连带关闭）与旧版启动无回执（只保留断点、不自动关窗）都必须拒绝且不猜；不重开 Commander 或 B。只核对分发文本、启动参数或用脚本选定 A，都不算验证了模型对指代的理解。
    本轮已在隐藏的非前台私有 WezTerm 中用 Claude Code 2.1.273 完成一次真实产品链路换班（仅 127.0.0.1 脚本替模型发工具并转送回执，同窗同成员使用本轮候选 SHA 04da6af4）：旧成员 Write 断点并自行 `__handoff-ready`，Commander 工具内换班；旧 pane 与其标签消失，新 pane 为不同原生 session ID、实际 Read 到断点且未带旧对话，其它成员与 Commander 原 ID 原 pane 可继续，错成员、错配置域与重放回执均被拒绝。此合成回环只证明关旧开新与拒绝边界，不标自然语言指代、模型自动选择命令或实际跨会话投递已验，也不由上一条的普通重开续聊验收替代。
-5. **Commander 历史与互斥**：在隔离配置和临时项目中，用含不同标记的原生历史检查 `steamai -r` 能选、`steamai -c` 能接最近一次，恢复本身不新增 `/steamai` 消息。第一个 Commander 仍运行时，从物理同一 case（包括 path alias）再次运行 `steamai`、`steamai -r` 或 `steamai -c`，第二个应明确拒绝。用无窗口原生子进程分别验证：启动器先退出、直属 Commander 仍在时不得重复启动；直属 Commander 退出后锁立即可重取，不因残留进程被占。Commander 新开与 `-c` / `-r` 均携带项目说明短导航（Fresh 在项目建成后才读取）；成员会话携带从成员 cwd 解析的任务与 case 章程短导航。两档说明保留，导航不含分工细则或子 agent 人数。不把新版启动参数的机械检查视为旧会话已切换或压缩后模型会照做。本机已装入口的参数和真实 Claude Code `--continue` 续写同一合成会话已分别验证；隐藏终端的选择器验证停在临时工作区信任提示，未验证列表选中。
+5. **Commander 历史与互斥**：在隔离配置和临时项目中，用含不同标记的原生历史检查 `steamai -r` 能选、`steamai -c` 能接最近一次，恢复本身不新增 `/steamai` 消息。第一个 Commander 仍运行时，从物理同一 case（包括 path alias）再次运行 `steamai`、`steamai -r` 或 `steamai -c`，第二个应明确拒绝。用无窗口原生子进程分别验证：启动器先退出、直属 Commander 仍在时不得重复启动；直属 Commander 退出后锁立即可重取，不因残留进程被占。Commander 新开与 `-c` / `-r` 均携带项目说明短导航（Fresh 在项目建成后才读取）；成员会话携带从成员 cwd 解析的任务与 case 章程短导航。角色导航不含分工细则或子 agent 人数。不把新版启动参数的机械检查视为旧会话已切换或压缩后模型会照做。此前已装入口的参数和真实 Claude Code `--continue` 续写同一合成会话已分别验证；隐藏终端的选择器验证停在临时工作区信任提示，未验证列表选中。
 6. **Learning batch**：至少3 candidates→3 eligibility reviews→2 targets→1 accepted batch review；preview完整显示source chain/Reviewer/pre-postimage/patch；exact confirmation后只修改targets，HEAD/index/case snapshot不变。
 7. **Update**：从 canonical checkout 外运行，使用 clean checkout 从已发布测试 tag 更新；manifest/hash/tag/revision 均匹配；source 需要变化时与 exe 一起切换，HEAD 已等于 release 时走 exe-only 路径。从 canonical checkout 根或子目录运行时必须在联网前明确拒绝。再分别制造 dirty/untracked/ignored、本地其他 branch 或 stash commit、错误 hash、错误 revision、已存在 staging/backup、文件锁、准备期间 source 漂移、exe 发布后的 Registry 写失败及网络失败，确认旧可用版本保留且无自动 Git 修复；若 Windows 锁使 executable rollback 不完整，错误必须列出保留的新旧 exe/source recovery paths，且不得把 source 回滚成与仍 active 新 exe 不匹配的版本。source 替换成功后旧 checkout 作为 sibling backup 保留，命令输出路径且不自动递归删除。
 8. **Uninstall**：只移除installed exe、setup拥有的PATH和定位信息；checkout、local commits和case保留；运行中exe先重命名，同字节临时原生 helper 在卸载命令退出后删除已安装入口；普通用户不需要管理员权限或重启；helper 自身残留的精确路径必须输出，进程退出后验证可手工删除。
@@ -95,12 +95,15 @@ STEAMAI_VNEXT_PERSISTENT_MULTISESSION_ACCEPTANCE=1 go test -count=1 -run TestLiv
 
 这些步骤涉及HKCU/PATH和真实窗口，不能由普通unit test假装完成。执行结果记录在case外的短验收摘要中，只写pass/fail与必要能力边界。
 
-### WezTerm、模型档位与桌面 MCP
+### WezTerm、项目模型表与桌面 MCP
 
-- 默认机械测试：覆盖同窗新标签、无 pane 的一次新窗口、未安装的 console、WezTerm 失败不重试；helper 的成员 cwd/argv、嵌套标记再次清理、显式默认/自定义配置域；`steamai models` 只读查看与 `--high` / `--standard` 配置命令（`%LOCALAPPDATA%\STeamAI\models.json` 解析、只接受 `opus`/`sonnet`/`haiku`、非法值拒绝、允许同档、无文件默认与显式恢复、只对新会话生效）；Commander high 档与成员 tier 解析别名的精确参数、`__member-session` 冻结档位参数（pane 内不从环境或磁盘重新取值）、`--append-system-prompt` 携带两档与旧 `--model opus`/`--model sonnet` 的角色意图解析，不调用模型。
-- WezTerm live：仅在用户同意的前台时间窗内，用临时 current case 从真实主 pane 启动一名 standard 档成员（使用当期两档配置解析出的别名），核对新 pane 与主 pane 的 window ID 一致、cwd/身份/配置域正确、可输入且保存历史；退出后清理自开标签，不关闭用户原标签。无 marker 的新 WezTerm 窗口另验。单元假进程不证明这些行为。
-- 模型 live：最短有界 standard 档请求验证别名与响应身份；Commander high 档参数机械验证不代替实际请求验收，也不自动授予该付费测试许可。不为换模型另开已有成员的可写副本。
-- 两档后台实测：Windows 原生入口在临时 case 中为 Fresh/current Commander、普通/高档成员及旧参数传入了预期别名；安装后从 PATH 运行 `steamai models` 读回设置。真实 Claude Code 在隔离配置下分别把 `sonnet` 和 `haiku` 解析为对应的测试模型，本地回环服务也收到了两档角色说明。未调用真实模型网关，未用新映射做前台交互；已有 WezTerm/桌面验收只对应旧参数路径。
+- 默认机械验收不调用模型。终端继续覆盖同窗新标签、无 pane 的一次新窗口、未安装的 console、WezTerm 失败不重试；检查 helper 的成员 cwd/argv、嵌套标记清理、显式默认/自定义配置域。本次启动选值由父侧冻结，pane 内不从环境或磁盘另选。
+- 项目表机械验收：Fresh 首开 `sonnet/default`；facts 省略 `models` 时，预览仍为 Commander 和每名初始成员列出 `sonnet/default`。显式给表时让启动值与推荐不同，核对整表随同一份 Fresh 确认建立。检查已建项目 Commander（含 `-c` / `-r`）和成员首次打开、正常续聊、干净换班都只请求本席启动值；`default` 不传 `--effort`。表可手改，不是快照损坏；参数机械验证不代替实际请求或用户选档行为。
+- 在可识别的临时项目移走模型表：缺表时不启动，提示 `steamai models --init`；只读查看和框架更新均不代建。显式建表后，Commander 和每名登记成员均为 `sonnet/default`；手改一行再建表应被拒绝，原表字节不变。框架更新不覆表，另一 case 不变。在隔离环境放置与项目选值冲突或损坏的旧机器模型文件，不能影响上述结果，也不被改写或删除。成员入口拒绝 `--tier`，`__open-member` 也拒绝 `--model`，不得带着旧参数开窗或换班。
+- WezTerm live：仅在用户同意的前台时间窗内，从临时 case 的真实主 pane 按项目表启动一名成员，核对新 pane 与主 pane 的 window ID 一致、cwd/身份/配置域正确、可输入且保存历史；退出后清理自开标签，不关闭用户原标签。无 marker 的新 WezTerm 窗口另验。单元假进程不证明这些行为。
+- 模型 live：按上方独立预算，用最短有界请求分别核对请求别名与响应身份。不凭启动参数承诺网关 actual，也不自动授予付费测试许可。不为换模型另开已有成员的可写副本。
+- 子 agent 继承实测（CLI 2.1.273，隔离配置、本地回环，不是真实网关）：以 `--model sonnet --effort medium` 启动，实际用 Agent 调 `general-purpose` 和 `Explore` 各一次，不指定覆盖；两次子请求均为同一个 Sonnet 槽位、`output_config.effort=medium`。该版 Agent 工具没有 `effort` 参数。反例：同一父会话下自定义 agent 定义固定 `model: haiku`，子请求是 Haiku 且无 effort 字段。因此日常默认选没有冲突固定配置的通用 agent；这些记录只证明实际发出的请求，不证明网关实际推理强度或任意第三方 agent 都继承。
+- **历史边界**：旧两档版的 Windows 原生入口曾在临时 case 中为 Fresh/current Commander、普通/高档成员及旧参数传入预期别名，安装后从 PATH 运行 `steamai models` 读回设置。真实 Claude Code 在隔离配置下把 `sonnet` 和 `haiku` 解析为对应的测试模型，本地回环收到了当时的两档角色说明。未调用真实模型网关、未用该映射做前台交互；既有 WezTerm/桌面记录只对应当时的参数路径，不是项目模型表的验收。
 - Desktop MCP：按 `common/tooling/windows-desktop-mcp.md` 分别验证安装、原生 scope、9 项工具协议、真实截图/点击/键入。安装注册和前台时间窗分别明确批准；协议读通不能替代实际鼠标操作，工具可见也不能保证所有游戏可控。只对自建无害窗口测试，不抓取用户其它窗口。
 
 ## 4. Visible multi-session 与用户纠偏
@@ -293,7 +296,7 @@ Windows / Claude Code 2.1.273 后台实测：从候选启动器捕获 Commander 
 
 同一 Windows/CLI 的成员对照：候选原生启动器和成员 helper 经隐藏终端替身调用真实 Claude（`-p`、隔离配置、本机回环）。B 与项目根另有更新的对话，重开 A 仍返回 A 首次的 session ID，首个请求含旧回复且没有 B 或根的标记。无历史时单独用 `-p --continue` 可得到新 ID，因此退出码 0 或窗口创建成功不能作恢复证明。未测试真实关机或断电前未落盘的消息。
 
-另在独立隐藏桌面的真实 WezTerm 和交互式 Claude Code 2.1.273 中，合成成员首次开聊后关闭标签。用普通 `__open-member --trust-workspace --tier standard` 重开同一成员（不带 `--continue`），新标签显示旧回复；追问写入原 session ID，首发任务作为用户消息仍只有一次。对同一成员显式 `--new-session` 则得到不同 ID，首轮请求不含旧回复或追问。这次使用隔离配置和本地回环模型响应，验证的是标签与原生历史，不是模型派工判断。
+旧两档版的历史记录（不是现行用法）：在独立隐藏桌面的真实 WezTerm 和交互式 Claude Code 2.1.273 中，合成成员首次开聊后关闭标签。当时用 `__open-member --trust-workspace --tier standard` 重开同一成员（不带 `--continue`），新标签显示旧回复；追问写入原 session ID，首发任务作为用户消息仍只有一次。对同一成员显式 `--new-session` 则得到不同 ID，首轮请求不含旧回复或追问。这次使用隔离配置和本地回环模型响应，验证的是标签与原生历史，不是模型派工判断。
 
 本机 PATH 上的最终程序在无窗口 Windows 控制台也走过旧项目 `steamai -c`：第一次看到提示才输入 `Y`，更新后以 `--continue` 打开；第二次无输入直接续聊，项目文件零变更。临时普通项目的成员任务、正式交接与业务字节保留。这里用原生收件替身核对启动参数和 cwd，不把它当作真实聊天历史证据。
 

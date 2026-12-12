@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/shuiyu486/STeamAI/internal/steamai/casebootstrap"
 )
 
 // 真子进程从 RunAttached 提供的环境取回执；父进程模拟持有不同配置域的 mux server。
@@ -190,8 +192,15 @@ func checkMemberHandoffLaunch(t *testing.T, launchErr error) {
 	t.Setenv(memberHandoffEnv, "")
 	t.Setenv(weztermPaneEnv, "4")
 	const commander = `{"window_id":1,"tab_id":3,"pane_id":4}`
+	commanderRow := casebootstrap.ProjectModelRow{Name: commanderSeat, Model: "opus", Effort: "high"}
+	worker := casebootstrap.ProjectModelRow{Name: "worker", Model: "haiku", Effort: "low", Recommendation: "opus / max", Reason: "recommendation-only"}
+	useProjectModels(t, root, commanderRow) // 漏了这席，连关闭动作的第一步都不应尝试。
 	calls := installWeztermCLIFake(t, func(i int, call weztermCLICall) (string, string, error) {
 		if i == 0 {
+			// 已经开始核验旧标签，本次接班选值应已冻结。用户的新值只用于下次启动。
+			updated := worker
+			updated.Model, updated.Effort = "opus", "max"
+			useProjectModels(t, root, commanderRow, updated)
 			return `[` + commander + `,{"window_id":1,"tab_id":5,"pane_id":17}]`, "", nil
 		}
 		if state, e := syscall.WaitForSingleObject(lease.retire, 0); e != nil || state != syscall.WAIT_OBJECT_0 {
@@ -199,7 +208,23 @@ func checkMemberHandoffLaunch(t *testing.T, launchErr error) {
 		}
 		return `[` + commander + `]`, "", nil
 	})
-	err = a.run([]string{"__handoff-member", "--ready", receipt, "worker"})
+	handoff := []string{"__handoff-member", "--ready", receipt, "worker"}
+	if err := a.run(handoff); !errors.Is(err, casebootstrap.ErrProjectModelRowMissing) || len(*calls)+len(p.visible) != 0 {
+		t.Fatalf("缺本席选择时不应开始关旧或开新: %v", err)
+	}
+	if err := os.Remove(filepath.Join(root, casebootstrap.ProjectModelsRel)); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.run(handoff); !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "steamai models --init") || len(*calls)+len(p.visible) != 0 {
+		t.Fatalf("缺表时应提示初始化，不得尝试关旧或开新: %v", err)
+	}
+	if state, err := syscall.WaitForSingleObject(lease.retire, 0); err != nil || state == syscall.WAIT_OBJECT_0 {
+		t.Fatalf("本席无法启动时误发退出信号: %v, %v", state, err)
+	}
+	if err := casebootstrap.InitProjectModels(root, []casebootstrap.ProjectModelRow{commanderRow, worker}); err != nil {
+		t.Fatal(err)
+	}
+	err = a.run(handoff)
 	if len(*calls) != 2 || len(p.visible) != 1 || !slices.Contains(p.visible[0].Args, memberHandoffMode) || len(p.attached) != 0 {
 		t.Fatalf("换班应只请求一次新会话: cli=%d, visible=%v, attached=%v", len(*calls), p.visible, p.attached)
 	}
@@ -212,6 +237,7 @@ func checkMemberHandoffLaunch(t *testing.T, launchErr error) {
 			t.Fatal(err)
 		}
 		got := p.attached[0]
+		assertRoleLaunch(t, got.Args, "haiku", "low", []string{"--name", "worker", memberHandoffPrompt, "--add-dir", root})
 		if got.Dir != dir || !slices.Contains(got.Args, memberHandoffPrompt) || !strings.Contains(memberHandoffPrompt, "不是首次建员") || !strings.Contains(memberHandoffPrompt, memberHandoffGuide) || slices.Contains(got.Args, "--continue") || slices.Contains(got.Args, memberInitialPrompt) || slices.Contains(got.Args, memberHandoffMode) {
 			t.Fatalf("接班者未从原目录收到独立的接班提示：%q, %q", got.Dir, got.Args)
 		}

@@ -350,26 +350,8 @@ func assertContainsBytes(t *testing.T, haystack []byte, needle []byte) {
 func prepareTrustedMemberCase(t *testing.T, member string) (string, string) {
 	t.Helper()
 	caseRoot := t.TempDir()
-	materializeCurrentCaseFixture(t, caseRoot)
-	memberRoot := filepath.Join(caseRoot, ".steamai-vnext", "members", member)
-	if err := os.MkdirAll(memberRoot, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(memberRoot, "CLAUDE.md"), []byte("# Member\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	markerPath := filepath.Join(caseRoot, ".steamai-vnext", "CLAUDE.md")
-	marker, err := os.ReadFile(markerPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	marker = []byte(strings.Replace(string(marker),
-		"| none | execution | inactive | none |",
-		"| "+member+" | execution | active | `.steamai-vnext/members/"+member+"/CLAUDE.md` |", 1))
-	if err := os.WriteFile(markerPath, marker, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return caseRoot, memberRoot
+	materializeCurrentCaseFixture(t, caseRoot, member)
+	return caseRoot, filepath.Join(caseRoot, ".steamai-vnext", "members", member)
 }
 
 func TestOpenMemberTrustWorkspaceWritesRecordAndLaunches(t *testing.T) {

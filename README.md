@@ -36,13 +36,13 @@ cd <CASE_ROOT>
 steamai
 ```
 
-`steamai` 会启动当前目录中的 Commander Claude Code，并自动进入 `/steamai`：
+`steamai` 按当前目录判断是否打开 Commander；启动成功后自动进入 `/steamai`：
 
 - `.steamai-vnext/` 完全不存在：连续完成目标与授权澄清、初始组队、零写入 exact preview、用户确认、Fresh 创建和可见成员窗口启动；
-- 完整有效的 `.steamai-vnext/`：继续当前 case，复用仍运行的 active 成员，按需重开未完成成员；
+- 已建项目：从 `.steamai-vnext/models.md` 取 Commander 的启动值，继续当前 case，按需重开未完成的成员；缺表时不启动，提示在项目根运行 `steamai models --init`；
 - 认不出这个项目（`.steamai-vnext/` 残缺到没有可读的 `snapshot.yml`），或上次框架更新留下 `.upgrade-pending`：fail-closed，不自动 repair、迁移、覆盖或删除。
 
-**项目里有对不上的地方，还能进吗？** 能。成员名单和成员目录对不上、活跃成员超过上限、某个空的框架目录被清掉、固定包或 skill 文件被改过，这些都不再拦启动。`steamai`、`steamai -c` 照常打开 Commander，把查到的问题逐条打印出来并写进这次会话的提示，让 Commander 对照处理；处理前它不提示更新框架。只有上面两种情况进不去。更新框架、回流经验和评测仍要求全部核对通过；`steamai check` 会列出每一处，全部解决才显示「项目框架完整」。打开成员窗口还要求名单和人数没有问题，因为放行要按它们判断。成员在自己工作区里建的链接、放的文件不影响任何检查。
+**项目里有对不上的地方，还能进吗？** 能。成员名单和成员目录对不上、活跃成员超过上限、某个空的框架目录被清掉、固定包或 skill 文件被改过，这些都不再拦启动。`steamai`、`steamai -c` 照常打开 Commander，把查到的问题逐条打印出来并写进这次会话的提示，让 Commander 对照处理；处理前它不提示更新框架。这些是框架检查，不代替模型选择：已建项目仍需要表里有本席可用的启动值。更新框架、回流经验和评测仍要求全部核对通过；`steamai check` 会列出每一处，全部解决才显示「项目框架完整」。打开成员窗口还要求名单和人数没有问题，因为放行要按它们判断。成员在自己工作区里建的链接、放的文件不影响任何检查。
 
 **说明文件会不会越写越大？** 主档 `.steamai-vnext/CLAUDE.md` 和每名成员的任务文件，在相关会话每次启动时都会被 Claude Code 整份读入，太大会挤占上下文、让对话被频繁压缩。`steamai check` 会报出它们的字符数；主档超过 24000 字符、成员任务文件超过 10000 字符时，打开 Commander 和成员会收到提醒，项目照常打开，也不影响框架更新。对 Commander 说「归档旧交接」，或由它从项目根运行 `steamai __archive-handoff`：交接段里现有的正文整段逐字挪到 `.steamai-vnext/archive/`，交接段只留一行指针，再由 Commander 写回当前交接（工具只搬文件，不判断哪句过时）。成员任务文件由该成员自己把过程记录移到任务文件之外获准的文件；没有获准的写处就不留过程记录。
 
@@ -50,7 +50,7 @@ steamai
 
 `steamai update` 只更新本机安装，不扫描或打断项目。只退出 Commander 不会退出成员；看到「成员目录被占用或无法确认空闲」表示**这次整个项目都没升级**，可以继续用原版。要升级，等本项目成员保存断点、正常退出，仍停在成员目录的终端也先切出去，再从项目根运行 `steamai -c`。没有交互终端时不提问、不消费管道输入，也不更新项目。
 
-选 `Y` 后更新这个项目的共享框架文件，沿用原来选定的包；项目说明只替换能对上旧模板的规则段。它不自动重开成员，也不重写成员原有的任务说明；需要时可对 Commander 说「按原分工重开刚才的成员，续原对话」。重开的成员能读取新版共享规则，原聊天不会被改写。业务代码、授权、交接和历史证据保留；旧证据不算新版验收。需要单独排查时，`steamai check` 只查当前项目框架是否完整；`steamai upgrade` 只预览文件清单，其末尾的 `--apply` 命令供需要手动应用时使用。若上次更新意外中断，请保留 `.steamai-vnext/.upgrade-pending` 中的原件，不要删除后重试。
+选 `Y` 后更新这个项目的共享框架文件，沿用原来选定的包；项目说明只替换能对上旧模板的规则段。它不自动重开成员，也不重写成员原有的任务说明或项目模型表；需要时可对 Commander 说「按原分工重开刚才的成员，续原对话」。重开的成员能读取新版共享规则，原聊天不会被改写。业务代码、授权、交接和历史证据保留；旧证据不算新版验收。需要单独排查时，`steamai check` 只查当前项目框架是否完整；`steamai upgrade` 只预览文件清单，其末尾的 `--apply` 命令供需要手动应用时使用。若上次更新意外中断，请保留 `.steamai-vnext/.upgrade-pending` 中的原件，不要删除后重试。
 
 **手里有个能用的旧版，怎么开口？** 可以直接说：「旧版从示例输入会得出这张清单，格式要保留，实现可以换。请把新版做成同事只拿交付包就能用，并用同一份输入试给我看。」旧版、演示或正确输出用一种就行；哪些程序能运行、哪些材料只能看，按你的授权来。普通离线工具和资料核对走普通项目入口，不需要挂游戏包。只要一份核对清单就直接说，交付的是带出处和适用范围的清单，不必另写程序。
 
@@ -99,23 +99,24 @@ Apply 在同卷 sibling staging 中生成并验证完整 state tree，先 no-rep
 ### 终端、模型和桌面操作
 
 - **终端**：成员优先开在主会话所在 WezTerm 窗口的新标签页，不另起一堆 console；不在 WezTerm 内但已安装它时开新 WezTerm 窗口，未安装才保留原生 console。启动失败如实报告，不向已有标签发输入、不重复启动。标签仍是独立、可输入和纠偏的正式成员。
-- **模型**：本机两档配置，只对新启动的 STeamAI 会话生效，已有会话不强切：
+- **模型**：在项目根运行 `steamai models` 查看 `.steamai-vnext/models.md`。Commander 和每位正式成员各有一行，只有「启动模型」「启动强度」用于下次启动。例如：
 
-  | 操作 | 命令 |
-  |---|---|
-  | 查看当前设置 | `steamai models` |
-  | 高档用 Sonnet、常规档用 Haiku | `steamai models --high sonnet --standard haiku` |
-  | 恢复默认 | `steamai models --high opus --standard sonnet` |
+  | 成员名 | 启动模型 | 启动强度 | 推荐模型 / 强度 | 简要原因 |
+  |---|---|---|---|---|
+  | Commander | sonnet | default | sonnet / default | 统筹这一轮文档交付 |
+  | reviewer | sonnet | medium | opus / high | 需独立核对两份相互矛盾的结论 |
 
-  两项各选 `opus`、`sonnet` 或 `haiku`，也可以选同一个。
+  例中的 `reviewer` 即使收到更高的推荐，下次仍请求 `sonnet`、`medium`。你可以手改表，也可说「把本项目 reviewer 的启动模型改为 opus，强度改为 high」；若只说「重看推荐」，Commander 只改推荐和理由，不能替你升降档。第一次建项时还没有表，Commander 暂用 `sonnet/default` 帮你组队；它按任务列出每人的启动值、推荐和理由，你已指定的优先，随整个 Fresh 预览一次确认，不逐人提问。后来新增成员只补新人的一行。
 
-  Commander 与关键研究/审查用高档，普通成员和短子 agent 默认常规档；高/常规是选档不是计费硬上限。别名仍由 Claude Code 按用户 `ANTHROPIC_DEFAULT_*_MODEL` 配置解析为实际模型，STeamAI 不重映射这些变量，不改变本机其它普通 Claude 会话或已有 case 的固定 snapshot；旧 case 文本里的 `--model opus` / `--model sonnet` 按高档/常规档的角色意图解析。完整合同见 [`vnext/capabilities.md`](vnext/capabilities.md)。
-- **子 agent**：Commander、执行成员和 Reviewer 都可以把本职内的繁琐整理、大文件筛选、短链路核对交给子 agent，先让它筛，再按证据位置核验，不必把整份材料读进主会话。每位负责人每批最多 3 个且不嵌套，简单问题直接做。旧项目确认框架更新后仍保留成员任务文件；即使里面留有旧的较宽上限，也按更新后的项目规则或你更严的限制执行。默认在原生 Agent(model=...) 传已解析的常规档别名，不把 `high` / `standard` 当模型名。
+  模型选 `haiku`、`sonnet` 或 `opus`；强度选 `default`、`low`、`medium`、`high`、`xhigh` 或 `max`。`default` 表示不传 `--effort`；其他值是否可用取决于 CLI、模型和环境/网关。这里写的是请求，不保证网关实际响应模型，也不是计费硬上限。已有会话不强切：你在会话里临时改模型或强度，STeamAI 不会改回，也不会写回项目表。下次打开、续聊或换班才重新读表，不为换档多开一个写者。
+
+  **旧项目怎么继续？** 如果提示缺表，在项目根运行 `steamai models --init`。它只在缺表时为 Commander 和每名登记成员建立 `sonnet/default`，不覆盖已有表；这是建表，不是迁移。旧机器模型文件不会被读取、改写或删除。若固定的旧 skill 开成员时仍传已停用的参数，新版会拒绝；可在项目根运行 `steamai -c`，看过本机框架更新预览后按需选 `Y`。查看或更新框架都不代你建表，也不改表中选值；不影响其他项目或普通 Claude 会话。
+- **子 agent**：Commander、执行成员和 Reviewer 都可以把本职内的繁琐整理、大文件筛选、短链路核对交给子 agent，先让它筛，再按证据位置核验，不必把整份材料读进主会话。每位负责人每批最多 3 个且不嵌套，简单问题直接做。旧项目确认框架更新后仍保留成员任务文件；即使里面留有旧的较宽上限，也按更新后的项目规则或你更严的限制执行。短期子 agent 不逐个入表，默认继承发起席位的模型和推理强度，不用再选一遍。只有你明确要求不同模型时才单独指定对应的 Claude 别名。这次让一个席位用 `opus`，不会把所有项目默认改为 Opus。自带固定模型或强度的第三方 agent、以及环境覆盖，不保证跟随。
 - **桌面 MCP**：跨 pack 的基础入口在 [`common/tooling/windows-desktop-mcp.md`](common/tooling/windows-desktop-mcp.md)。固定 Windows-MCP 0.8.9，关闭遥测，只暴露截图、键鼠等 9 项必要工具；通过 Claude Code 原生 user scope 一次接入，而非为每个软件造脚本。首次下载/注册与前台测试分别需要具体批准；仅复制入口不代表已安装或可控。它不能保证操作所有游戏、提权窗口或 UAC 界面，也不取代大漠、Airtest、Playwright。
 
-WezTerm 新标签继承 server 的环境，启动器会保留 Claude 配置域并清理嵌套会话标记，但不传递全部临时 shell 环境或把 token 放入命令行。模型别名到实际模型的映射仍由 Claude Code 用户配置（`ANTHROPIC_DEFAULT_*_MODEL`）解析；STeamAI 的两档选择（`steamai models`）只决定各角色用哪个别名，不重映射这些变量。会话级角色提示需要新版 `steamai.exe`：Commander（含 `-c` / `-r` 续聊）和成员启动时，都会收到各自的项目说明位置。聊天压缩后，Commander 回项目说明核对分工，成员回自己的正式任务和共享章程。已打开的进程不会热换提示；在原项目根目录用 `steamai -c` 继续原对话，无参才是开新对话。启动时的 `Y` 只更新项目内的框架文件，不替换本机程序。已打开的 Claude Code 会话不保证热发现新 MCP；需要时先正常退出，再从原目录 resume 同一会话，不在旧会话仍运行时另开同目录 writer。
+WezTerm 新标签继承 server 的环境，启动器会保留 Claude 配置域并清理嵌套会话标记，但不传递全部临时 shell 环境或把 token 放入命令行。启动别名仍由 Claude Code 按用户的 `ANTHROPIC_DEFAULT_*_MODEL` 等配置解析；STeamAI 不重映射这些变量，不写用户模型配置。会话级角色提示需要新版 `steamai.exe`：Commander（含 `-c` / `-r` 续聊）和成员启动时，都会收到各自的项目说明位置。聊天压缩后，Commander 回项目说明核对分工，成员回自己的正式任务和共享章程。已打开的进程不会热换提示；在原项目根目录用 `steamai -c` 继续原对话，无参才是开新对话。启动时的 `Y` 只更新项目内的框架文件，不替换本机程序。已打开的 Claude Code 会话不保证热发现新 MCP；需要时先正常退出，再从原目录 resume 同一会话，不在旧会话仍运行时另开同目录 writer。
 
-本机已通过 WezTerm 同窗新标签的真实两轮交互，以及 Windows-MCP 对自建窗口的裁剪截图、一次点击和短文本键入；测试窗口均正常关闭。这些历史验收对应当时的固定 `opus`/`sonnet` 参数路径；本轮两档映射（`steamai models`、`--tier` 启动）的真实网关与前台验收尚未执行。环境、首次失败原因及未验范围见[终端与桌面验收记录](docs/windows-desktop-results.md)，不代表任意游戏或所有 DPI 配置已通过。
+本机已通过 WezTerm 同窗新标签的真实两轮交互，以及 Windows-MCP 对自建窗口的裁剪截图、一次点击和短文本键入；测试窗口均正常关闭。这些历史验收对应当时的固定 `opus`/`sonnet` 参数路径；旧两档映射也只做过后台检查，不据此宣称项目模型表已通过真实网关或前台验收。环境、首次失败原因及未验范围见[终端与桌面验收记录](docs/windows-desktop-results.md)，不代表任意游戏或所有 DPI 配置已通过。
 
 ### 游戏自动化怎么选工具
 
@@ -170,6 +171,7 @@ Binary 路径提供一个显式 IDAPython 定点导出工具，读取已打开�
 ```text
 .steamai-vnext/
   CLAUDE.md
+  models.md
   pack-snapshot/
   contracts/
   members/<member>/CLAUDE.md
@@ -207,7 +209,7 @@ artifact index 记录 case-relative path、SHA-256、bytes、来源和授权范�
 5. 原生 helper 生成零写入 exact preview；只有 `CONFIRM STEAMAI LEARNING BATCH <identity>` 才会 Apply。如果提示「工作树前像」不同，是制作补丁时的文件和现在不同，不是缺权限。不要清掉现有修改；由 Commander 核对完整文件后重新出补丁、送审。
 6. Apply 只改变 canonical working-tree targets；HEAD、index、当前 case snapshot 不变；失败只恢复本 batch targets；不自动 `git add`、commit 或 push。
 
-未确认 candidate 留在来源 case，不扫描或汇总其它 case。verified-learning 引入前创建的项目仍可继续原任务。显式更新框架文件不会迁移旧记录，也不补造评测工作目录；缺少完整合同或所需目录时仍拒绝新版 learning preview/apply，不猜测旧字段。后续 field outcome 只由对应 case 用户逐份 opt-in，negative/inconclusive 也永久保留；单个 case 不足以 V4，也不建立 Hub、inbox 或经验数据库。已确认并应用的 working-tree bytes 可立即供本机后续 Fresh 使用；Git history 最终自然汇聚用户另行授权 commit/push 的通用经验。
+未确认 candidate 留在来源 case，不扫描或汇总其它 case。verified-learning 引入前创建的项目，满足上述启动条件后仍可继续原任务。显式更新框架文件不会迁移旧记录，也不补造评测工作目录；缺少完整合同或所需目录时仍拒绝新版 learning preview/apply，不猜测旧字段。后续 field outcome 只由对应 case 用户逐份 opt-in，negative/inconclusive 也永久保留；单个 case 不足以 V4，也不建立 Hub、inbox 或经验数据库。已确认并应用的 working-tree bytes 可立即供本机后续 Fresh 使用；Git history 最终自然汇聚用户另行授权 commit/push 的通用经验。
 
 ## 更新与卸载
 

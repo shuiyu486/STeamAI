@@ -155,10 +155,33 @@ func TestCommanderOffersExactUpgradeWithoutChangingHowHistoryOpens(t *testing.T)
 		t.Fatalf("另有 Commander 时仍尝试更新：%v", err)
 	}
 	p.acquireErr = nil
-	start([]string{"-c"}, "\r\n", true)
+	modelsPath := filepath.Join(root, casebootstrap.ProjectModelsRel)
+	if err := os.Remove(modelsPath); err != nil {
+		t.Fatal(err)
+	}
+	a.stdin = strings.NewReader("Y\n")
+	if err := a.run([]string{"-c"}); !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "steamai models --init") || out.Len() != 0 || len(p.attached) != 1 {
+		t.Fatalf("缺表时应先提示初始化，不预览、不启动：%v，%s", err, &out)
+	}
+	if rest, _ := io.ReadAll(a.stdin); string(rest) != "Y\n" {
+		t.Fatal("缺表时读走了更新确认")
+	}
 	checkPolicy(string(initial))
-	if spec := p.attached[len(p.attached)-1]; spec.Args[len(spec.Args)-1] != "--continue" || spec.Dir != root {
-		t.Fatal("跳过更新丢弃了续聊入口")
+	if err := a.run([]string{"models", "--init"}); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	a.stdin = &beforeUpgradeAnswer{Reader: strings.NewReader("\r\n"), before: func() {
+		useProjectModels(t, root, casebootstrap.ProjectModelRow{Name: commanderSeat, Model: "haiku", Effort: "low"})
+	}}
+	if err := a.run([]string{"-c"}); err != nil || len(p.attached) != 2 || !strings.Contains(out.String(), "输入 Y") {
+		t.Fatalf("框架预览后未续聊：%v，%s", err, &out)
+	}
+	checkPolicy(string(initial))
+	if spec := p.attached[1]; spec.Dir != root {
+		t.Fatal("跳过更新改变了项目目录")
+	} else {
+		assertRoleLaunch(t, spec.Args, "haiku", "low", []string{"--system-prompt-snapshot", "off", "--continue"})
 	}
 	// 确认到达时来源已不同：不写、不启动，也不自动把 Y 用到新计划上。
 	n := len(p.attached)

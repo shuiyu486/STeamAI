@@ -11,15 +11,12 @@
 
 active durable team 的容量以本 case `CLAUDE.md` Case 边界声明的正式成员上限（执行+审查）为准：新项目默认 `4+1`，Fresh 时可用可选 JSON 字符串 `teamLimit`（如 `5+2`，两侧均为非负整数，不加前导零）指定；旧固定项目在确认框架升级前继续按原有 `3+1` 执行。旧 roster 图例或成员文件里的框架默认数字不是配置，用户明确的更严约束仍优先；pack `teamHints` 只是职责建议，不作为额度来源。只有 Commander 可以创建 durable member；新增前优先复用现有成员，其次使用 tactical subagent。case `CLAUDE.md` 是 roster lifecycle 的唯一 durable source：只允许 `active`、`completed`、`inactive`，且只有 `active` 计入上限；这些状态不表示 session 是否运行。调整上限须经用户明确同意，只改 Case 边界那一行，不借此改动队伍、任务或权限；新值会低于任一现有 active 数时先说明并不写，也不自行停用成员。
 
-## 模型按任务分配
+## 项目模型：推荐与选值分开
 
-- Commander 默认使用本机 high 档；架构取舍、复杂推理、跨成员统筹和关键结论审查也优先该档。
-- 目标明确的实现、资料检索、测试整理与其它低推理负担工作默认使用 standard 档。按当前任务难度选择，不把角色名称永久绑定到某一档。
-- 两档绑定的 Claude Code 模型别名（`opus` / `sonnet` / `haiku`）由本机 `steamai models` 查看或配置（`%LOCALAPPDATA%\STeamAI\models.json`，允许同档；无文件默认 high=opus、standard=sonnet，可用显式命令恢复）。别名仍按用户的 `ANTHROPIC_DEFAULT_OPUS_MODEL` / `ANTHROPIC_DEFAULT_SONNET_MODEL` 等配置解析为实际模型；STeamAI 不重映射这些变量、不修改全局模型配置、不写死供应商模型 ID，也不影响本机其它普通 Claude 会话或旧 case 的固定 snapshot。配置只对新启动的 STeamAI 会话生效，已有会话不强切；高/常规是选档不是计费硬上限。
-- Commander 启动成员时用 `--tier high|standard` 选档，默认 standard。普通重开接回原聊天，不因失败自动新开或改派；首次启动或明确要干净会话才走新开/换班，操作见项目根 `.claude/skills/steamai/SKILL.md` 的「现有项目：接班与换班」。旧项目的 `--model opus` / `--model sonnet` 表示历史的 high / standard 角色意图，以本机当前选档为准。
-- 成员发现当前任务需要更高推理能力时，说明具体原因并请求调整；已有会话由用户用 Claude Code 原生模型菜单的仅本会话选项切换，不保存为全局默认，不能悄悄另起同目录可写会话。已有用户模型选择、预算或服务限制优先，不因失败无界升级或重试。
-- Commander、执行成员和 Reviewer 都鼓励把本职内的批量筛选和可独立验证的短任务交给 standard 档 tactical subagent；由负责人保留判断、关键证据与整合，复杂反驳可显式选 high 档。派发时在原生 Agent(model=...) 显式传已解析的别名，不把 `high` / `standard` 当 Claude 模型名。每位负责人每批最多 3 个且不嵌套，具体边界见 `subagents.md`。
-- 这是日常产品角色策略；维护/live 验收仍按 `vnext/acceptance.md` 显式冻结模型与预算，不把日常 high 档默认当成所有付费测试授权。请求档位与服务实际响应模型分别核对，不凭角色自报判断已生效。
+- 在项目根运行 `steamai models` 查看 `.steamai-vnext/models.md`。Commander 与每位正式成员按名单上的准确名字各一行；这不是第二份 roster。首次按任务给出每人的推荐和简要原因，用户已指定的启动模型、强度照填，随 Fresh 预览一次确认。新增成员同样安排，只补新行。
+- 初始选择定下后，Commander 只改推荐和理由，只有用户明确指定才改已选值。用户可以手改表或用自然话点明要改谁、改哪一项；「看看要不要升档」不是「升档」。遇到任务变难或失败，成员可以说明原因请 Commander 更新推荐，不能因此升降启动档、无界重试或另开同目录写者。
+- 只有启动模型和启动强度用于首次打开、正常续聊或干净换班，已有会话不强切。用户在会话里临时改模型或强度，不改回，也不写回项目表。普通重开接回原聊天，不因失败自动新开或改派；操作见项目根 `.claude/skills/steamai/SKILL.md` 的「现有项目：接班与换班」。模型别名由 Claude Code 解析；STeamAI 不修改全局模型配置。请求不等于网关实际响应，也不是计费硬上限。
+- Commander、执行成员和 Reviewer 都可用短期子 agent 做批量筛选与独立短核对，不逐个入表。默认继承发起席位的模型和推理强度，不逐次指定；用户明确要求不同模型时才向支持覆盖的原生 Agent(model=...) 传对应的 Claude 别名。每位负责人每批最多 3 个且不嵌套，自行核验和整合。详见 `subagents.md`。日常选择不改变维护/live 验收的独立模型和预算纪律。
 
 ## 协作边界
 

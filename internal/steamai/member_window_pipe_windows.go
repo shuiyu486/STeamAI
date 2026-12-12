@@ -24,7 +24,7 @@ import (
 // 成员窗口通道：会话运行在严格的 Job 里，工具无权在 Job 外创建窗口，所以会话内的
 // steamai __open-member 只能把“打开本项目这名成员”交给创建它的 STeamAI 启动器（Job 外）。
 // 通道是启动器为本次会话新建的一条本机命名管道：一条连接只承载一次请求和一次回执，
-// 请求只选项目、成员、档位和是否续聊；命令、目录、配置域都由启动器自己决定。
+// 请求只选项目、成员和启动方式；模型、强度、命令、目录与配置域均由收件端决定。
 
 const (
 	memberWindowPipePrefix = `\\.\pipe\steamai-member-window-`
@@ -277,8 +277,7 @@ func memberWindowReply(err error) []byte {
 }
 
 // decodeMemberWindowRequest 读取唯一一条请求：长度有界，必须是单个对象，只接受
-// caseId/name/tier 三个必填字段及可选的续聊布尔值。多出的 configDir、命令、环境等字段在读入阶段即拒绝，
-// 不会走到窗口操作。
+// caseId/name 与启动方式；多出的模型、强度、configDir、命令、环境等字段在读入时即拒绝。
 func decodeMemberWindowRequest(conn io.Reader) (memberWindowRequest, error) {
 	var frame [2]byte
 	if _, err := io.ReadFull(conn, frame[:]); err != nil {
@@ -295,15 +294,15 @@ func decodeMemberWindowRequest(conn io.Reader) (memberWindowRequest, error) {
 	var request memberWindowRequest
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.DisallowUnknownFields()
-	// JSON null 或缺字段都能解码成功：三项目标识缺一不可，不让空请求走到窗口操作。
+	// JSON null 或缺字段也能解码成功，不能把空请求送到窗口操作。
 	if err := decoder.Decode(&request); err != nil {
 		return memberWindowRequest{}, fmt.Errorf("成员窗口请求无效: %v", err)
 	}
 	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
 		return memberWindowRequest{}, errors.New("成员窗口请求无效: 必须是单个 JSON 对象")
 	}
-	if request.CaseID == "" || request.Name == "" || request.Tier == "" {
-		return memberWindowRequest{}, errors.New("成员窗口请求无效: 缺少项目、成员名或档位")
+	if request.CaseID == "" || request.Name == "" {
+		return memberWindowRequest{}, errors.New("成员窗口请求无效: 缺少项目或成员名")
 	}
 	if request.Continue && request.NewSession {
 		return memberWindowRequest{}, errors.New("续聊与新会话选项互斥")
