@@ -34,7 +34,7 @@ func (a *app) archiveHandoff() error {
 		return err
 	}
 	_, err = fmt.Fprintf(a.stdout, "已归档：%s（挪走 %d 字符，逐字未改）。主档 .steamai-vnext/CLAUDE.md：%d → %d 字符。\n"+
-		"交接段现在只有一行归档指针。请用 Edit 在「## Commander 交接」下写回当前交接：最终交付与验收、各线断点与下一步、已发未明的动作；"+
+		"交接段现在只有一行归档指针。请用 Edit 在「## Commander 交接」下写回当前交接：授权与暂停、主线断点（含最终验收与各线下一步）、现场值及出处、在途单与未明结果；"+
 		"仍生效的用户纠偏放「用户纠偏」段，不把旧内容抄回来。\n",
 		result.ArchiveRel, result.ArchivedChars, result.BeforeChars, result.AfterChars)
 	return err
@@ -48,7 +48,7 @@ func handoffDocReport(dir string) string {
 	var main, mine string
 	for _, size := range sizes {
 		if size.IsCaseDoc() {
-			main = fmt.Sprintf("主档 %s：%d 字符", size.Rel, size.Chars)
+			main = fmt.Sprintf("主档 %s：%d 字符 / %d 字节", size.Rel, size.Chars, size.Bytes)
 			continue
 		}
 		// 字节数和摘要与字符数出自同一次读取：转交后谁改过任务文件，对照这一行就知道。

@@ -57,7 +57,8 @@ func checkSharedUpgrade(t *testing.T, customized bool) {
 	}
 	task := append(read(root, member), []byte("\n原工票 31 已送，未确认。用户纠偏：不补发。\n")...)
 	writeFile(t, filepath.Join(root, filepath.FromSlash(member)), task)
-	marker := append(read(root, caseMarkerRel), []byte("\n沿用原件第三版，等待复核。\n")...)
+	marker := bytes.Replace(read(root, caseMarkerRel), []byte("### 易错事实\n"), []byte("### 易错事实\n- 总额取末列，见样表第三行。\n"), 1)
+	marker = append(marker, []byte("\n沿用原件第三版，等待复核。\n")...)
 	if customized {
 		marker = []byte(markerLF(string(marker)))
 		for _, heading := range []string{"## Commander\n", "## 协作章程\n"} {
@@ -77,6 +78,9 @@ func checkSharedUpgrade(t *testing.T, customized bool) {
 		t.Fatal("更新丢失了成员原断点，或没有分发预期的共享接班入口")
 	}
 	before, after := string(marker), string(read(root, caseMarkerRel))
+	if strings.Count(after, "- 总额取末列，见样表第三行。") != 1 {
+		t.Fatal("升级未原样保留 Commander 维护的项目速查")
+	}
 	if customized {
 		// 快照身份会变；自定义 Commander 起的所有项目内容都应逐字保留。
 		_, body, found := strings.Cut(before, "\n## Commander\n")
@@ -118,7 +122,7 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 		".steamai-vnext/pack-snapshot/common/policies/verification.md":     {"最早能证实的差异", "接收者实际拿到的版本"},
 		".steamai-vnext/pack-snapshot/common/policies/write-boundaries.md": {"只准写列出的文件", "不另写记录", "先写同目录的临时文件"},
 		".steamai-vnext/contracts/learning-feedback.md":                    {"独立的脱敏变体", "不算真实后续 case 的 V4"},
-		".steamai-vnext/members/analyst/CLAUDE.md":                         {"不只交付操作建议", "不另写内部记录", "项目根的命令不自动成为成员目录可用的命令", "「复用优先」", "用任务样例验证", "预算 10000 字符", "## 断点", "## 用户纠偏", "只输出在本终端不算回报", "不靠 `cd` 换目录"},
+		".steamai-vnext/members/analyst/CLAUDE.md":                         {"不只交付操作建议", "不另写内部记录", "项目根的命令不自动成为成员目录可用的命令", "「复用优先」", "用任务样例验证", "不抄共享背景", "## 断点", "## 用户纠偏", "只输出在本终端不算回报", "不靠 `cd` 换目录"},
 		".steamai-vnext/members/reviewer/CLAUDE.md":                        {"自主选择只读复核路径"},
 	} {
 		data := writeForTarget(t, preview, target).Data
@@ -130,15 +134,24 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	}
 	// 模板与 policy 写的预算，就是启动器量数、报超预算用的那两个数。
 	budget := ".steamai-vnext/pack-snapshot/common/policies/context-budget.md"
-	for path, want := range map[string][]int{
-		".steamai-vnext/CLAUDE.md":                 {CaseDocBudgetChars},
-		".steamai-vnext/members/analyst/CLAUDE.md": {MemberDocBudgetChars},
-		budget: {CaseDocBudgetChars, MemberDocBudgetChars},
-	} {
-		for _, chars := range want {
-			if !bytes.Contains(writeForTarget(t, preview, path).Data, []byte(strconv.Itoa(chars)+" 字符")) {
-				t.Errorf("%s 没有写出启动器使用的预算 %d", path, chars)
+	for path, limit := range map[string]int{caseMarkerRel: CaseDocBudgetBytes, ".steamai-vnext/members/analyst/CLAUDE.md": MemberDocBudgetBytes} {
+		for _, target := range []string{path, budget} {
+			if !bytes.Contains(writeForTarget(t, preview, target).Data, []byte(strconv.Itoa(limit)+" 字节")) {
+				t.Errorf("%s 中的字节预算与启动器不同", target)
 			}
+		}
+	}
+	// 速查必须在可替换的静态段和可归档的交接之外；脚本随快照分发，不激活。
+	guide := string(writeForTarget(t, preview, caseMarkerRel).Data)
+	_, local, found := strings.Cut(guide, "\n## 项目速查\n")
+	local, _, beforeHandoff := strings.Cut(local, "\n## Commander 交接\n")
+	if !found || !beforeHandoff || !strings.Contains(local, "### 任务路由") || !strings.Contains(local, "### 易错事实") || !strings.Contains(local, "### 已证伪") {
+		t.Fatal("项目速查缺少可保留的共享入口")
+	}
+	writeForTarget(t, preview, ".steamai-vnext/pack-snapshot/common/tooling/member_fact_check.py")
+	for _, write := range preview.Writes {
+		if write.TargetPath == "CLAUDE.md" || strings.Contains(write.TargetPath, "/.claude/settings") || strings.HasPrefix(write.TargetPath, ".claude/settings") {
+			t.Fatalf("未请求安装 hook，不应触碰 %s", write.TargetPath)
 		}
 	}
 	// 压缩后可能只留 skill 的开头；关键分工入口不能藏在后面的首次分发细节里。
@@ -150,7 +163,7 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	// 不调用 skill 时，原生列表只展示 description；正文里提到并不能覆盖这个入口。
 	_, desc, _ := strings.Cut(opening, "\ndescription: ")
 	desc, _, _ = strings.Cut(desc, "\n")
-	for _, want := range []string{"Commander", "遇阻", "疑点影响决定才核原件", "交卷", "连续讨论", "尚未派出", "先派", "开发排队", "先找现成实现", "跨阶段复用项目成果和执行成员", "只交接时"} {
+	for _, want := range []string{"Commander", "先看用户停令和授权", "归因、派修前核对事实和反证", "并行交付独立模块", "先找现成实现", "跨阶段复用项目成果和执行成员", "只交接时"} {
 		if !strings.Contains(desc, want) {
 			t.Errorf("原生 skill 简介缺少日常派工入口：%s", want)
 		}
@@ -187,13 +200,13 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 	// 章程与 policy 都明确标注从项目根读 skill，成员文件则按成员 cwd 解析。
 	checkRoute(charter, ".", skillPath, "现有项目：接班与换班")
 	checkRoute(string(writeForTarget(t, preview, policyPath).Data), ".", skillPath, "现有项目：接班与换班")
-	first, _, _ := strings.Cut(strings.TrimSpace(charter), "\n")
+	first, _, _ := strings.Cut(strings.TrimSpace(charter), "\n- **列出文件")
 	if strings.Contains(daily, "用户暂停、改方向时不开新单") {
 		t.Error("Fresh skill 仍把局部暂停当成全案停派")
 	}
 	for _, route := range []struct{ name, entry, section string }{{"skill 首节", daily, daily}, {"协作章程", first, charter}} {
 		for _, want := range []string{
-			"尚未派出", "当轮分别派", "冻结输入", "独占资源", "暂停范围和恢复条件", "只核对，不派工或催办", "连续几个来回", "答完一轮", "普通问答", "不算批准实施",
+			"尚未派出", "当轮分别派", "冻结输入", "独占资源", "暂停范围和恢复条件", "只核对，不派工或催办", "立即停", "全队停工", "副本草稿", "子 agent", "闲席正常", "怎么验", "普通问答", "不算批准实施",
 			"刚齐输入", "指定顺序", "有写权的正式成员", "只让交接或保存", "全队停笔、本轮什么都不写，就立即停，交接和私记也不写",
 		} {
 			if !strings.Contains(route.entry, want) {
@@ -202,6 +215,7 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 		}
 		for _, want := range []string{
 			"发单、送达或 `ready` 都不是开工", "给用户的回复", "收件人及用途获准披露的内容", "用户已有权限",
+			"项目速查", "成员称", "不据此派修", "知会最多三行", "旧｜新｜不变", "点头前连草稿也不派",
 			"普通进度已有依据就直接答", "回复本身就是交付", "列出文件不等于要求读取", "没有缺口就不读", "足够就停",
 			"明确要求查原件、比对多个来源或实际交件时", "自己这里没见到不等于对方没收到",
 			"做什么时用 → 哪份、哪版、哪一段", "唯一入口", "输入和允许读取", "获准披露的必要内容",
@@ -224,7 +238,7 @@ func TestRepositoryRoleContractsMaterializeThroughFresh(t *testing.T) {
 		// 未定制章程通过 -c → Y 可得到新入口；具体动作只在它指向的项目 skill 检查。
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "意外中断优先续原会话"},
 		{".steamai-vnext/CLAUDE.md", "## 协作章程", "只换该成员"},
-		{skillPath, "## 已有项目怎么推进", "先发给合适的正式成员，再追阻塞"},
+		{skillPath, "## 已有项目怎么推进", "先发给有写权的正式成员，再追阻塞"},
 		// 旧项目的两段主档都可能定制过，不能只在主档里讲如何分开实现与接线。
 		{skillPath, "## 首次建立 case", "区分模块与共用入口"},
 		{skillPath, "## 已有项目怎么推进", "未派的独立模块连同自测"},

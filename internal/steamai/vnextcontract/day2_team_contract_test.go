@@ -31,7 +31,7 @@ func TestDay2ContractsKeepRosterTaskAndObservationSeparate(t *testing.T) {
 	memberTemplate := readPrototypeFile(t, repo, "vnext/templates/member/CLAUDE.md")
 	for _, required := range []string{
 		"首次启动前创建本文件，之后由本成员单写",
-		"预期和新任务各七项",
+		"「旧｜新｜不变」三行", "不能拿本页现值当预期", "保留七项完整",
 		"返回 `HOLD_STALE_TASK`",
 		"零覆盖",
 		"两个可写 session",

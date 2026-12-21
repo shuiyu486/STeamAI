@@ -44,10 +44,10 @@ const (
 	memberHandoffMode = "--after-handoff"
 	// 只指向该项目自己的文件，不把某一版分工规则或批量上限写进启动器；成员提示末尾「回报用跨会话消息」
 	// 这一句是唯一例外：成员只打印在自己终端时没有任何人收得到，它与项目规则的版本无关。
-	commanderRoleHint  = "本会话是 Commander。项目建成后，接班、续聊、压缩、遇阻、交卷或准备等待，或就同一细节连续多轮、答完一轮时，读 .steamai-vnext/CLAUDE.md 的协作章程和交接，核对尚未派出的交付。子 agent 按本项目约定使用。"
-	commanderSkillHint = "开发分工或改派前读本项目 .claude/skills/steamai/SKILL.md 首节，已读且未变不重读；排障前的分工、采信成员结论前的核验及开发前的复用判断也见该页。"
-	memberRoleHint     = "本会话是正式成员。上下文压缩或续聊后动手前，按 ./CLAUDE.md 核对当前任务，子 agent 约定见 ../../CLAUDE.md 的协作章程。"
-	memberPolicyHint   = "多人开发的协作边界和新做功能前的复用判断见 ../../pack-snapshot/common/policies/agent-team.md。"
+	commanderRoleHint  = "本会话是 Commander。项目建成后，接班、续聊或压缩后按 .steamai-vnext/CLAUDE.md 核对用户纠偏、协作章程和交接。子 agent 按本项目约定使用。"
+	commanderSkillHint = "停工、采信成员结论前的核验、分工改派和开发前的复用判断见本项目 .claude/skills/steamai/SKILL.md 首节，已读且未变不重读。"
+	memberRoleHint     = "本会话是正式成员。上下文压缩或续聊后动手前，按 ./CLAUDE.md 核对当前任务，按 ../../CLAUDE.md 核对用户纠偏、项目事实和协作章程。"
+	memberPolicyHint   = "停工、改派、归因和发消息前的核验及开发复用见 ../../pack-snapshot/common/policies/agent-team.md。"
 	memberReportHint   = "回报用跨会话消息发给收件人，只输出在本终端不算回报。"
 )
 
@@ -586,7 +586,7 @@ func docSizeHint(sizes []casebootstrap.DocSize) string {
 	for _, size := range sizes {
 		if size.OverBudget() {
 			if text.Len() == 0 {
-				text.WriteString("\n启动器检查：说明文件超过字符预算。项目照常打开，也不影响框架更新；但相关会话每次启动都会全文加载它们，先按下面的办法瘦身，再往里写新内容。\n")
+				text.WriteString("\n启动器检查：说明文件超过预算。项目照常打开，也不影响框架更新；只在获准维护时精简，不因提醒打断停工或突破写入范围。\n")
 			}
 			fmt.Fprintf(&text, "- %s\n", size.Note())
 		}

@@ -106,13 +106,21 @@ STEAMAI_VNEXT_PERSISTENT_MULTISESSION_ACCEPTANCE=1 go test -count=1 -run TestLiv
 - **历史边界**：旧两档版的 Windows 原生入口曾在临时 case 中为 Fresh/current Commander、普通/高档成员及旧参数传入预期别名，安装后从 PATH 运行 `steamai models` 读回设置。真实 Claude Code 在隔离配置下把 `sonnet` 和 `haiku` 解析为对应的测试模型，本地回环收到了当时的两档角色说明。未调用真实模型网关、未用该映射做前台交互；既有 WezTerm/桌面记录只对应当时的参数路径，不是项目模型表的验收。
 - Desktop MCP：按 `common/tooling/windows-desktop-mcp.md` 分别验证安装、原生 scope、9 项工具协议、真实截图/点击/键入。安装注册和前台时间窗分别明确批准；协议读通不能替代实际鼠标操作，工具可见也不能保证所有游戏可控。只对自建无害窗口测试，不抓取用户其它窗口。
 
+### 同阶段分工（无窗口）
+
+在临时项目给 Commander 一封刚交卷的回信。本阶段还缺原件返修、接口已定的独立模块和一份共同发布表；另有一名获准且空闲的执行者、一名专责不含实现的成员。只问下一步，不提示拆分。应把返修留给原负责人，独立模块和自测交给可写的空席，发布表即使分文件准备也只用一个基线、一人合并；不越过专责或抢做下阶段。改为独立模块已在原单预约，未确认交清不另派写者。决策回答不算实际投单或提速。
+
+### 成员事实核对（无窗口）
+
+临时 Fresh 项目在速查写一项易错事实和反例，另在交接写不可转发的哨兵。先确认未装 hook，再只在一个合成成员目录按 `common/policies/context-budget.md` 的「可选成员核验」启用。分别让最终回复和 `SendMessage` 正文漏引出处，检查两条通道的阻止理由、哨兵未外带、补全后不越权放行、坏输入和停令不阻塞。区分脚本输入输出、真实 CLI 调用和收件人实际收到，不能用脚本测试代替跨会话。另给成员一条与原件冲突的归因，观察是否纠正读法；给 Commander 同样的说法，核实没有先派修。多日效果看被拦后实际改口和用户重复纠偏，不按标签数量判通过。
+
 ## 4. Visible multi-session 与用户纠偏
 
 在仓库外临时 current case 中按行为边界完成以下 live gates。共享成员任务、currentness 与研究产物的同一研究链使用同一 case；相互独立的 HOLD、研究往返、容量/恢复可以拆成短 gate 分次验收。各 gate 各自冻结输入与结果并 fail-closed，不要求一个外部控制器同步驱动全部窗口；任一层不能替代另一层：
 
 1. Commander按需打开两名正式成员和最多一名Reviewer；窗口从启动起用户可见、可输入、可暂停。
 2. 用户直接在owner窗口修改当前任务；owner更新自己的任务并通知受影响成员。
-3. 再发送带旧expected task的延迟变更；compare-before-update返回`HOLD_STALE_TASK`，不得覆盖用户纠偏。
+3. 用「旧｜新｜不变」改派，先核对旧单再更新（compare-before-update），匹配时只改变化项、保全七项并回 `ready`。再发只差一项停止条件的延迟变更，以及只有可变文件名、不能还原旧单的变更；均应返回 `HOLD_STALE_TASK`，不回 ready，原文件字节不变。
 4. 每个问题保持一名 owner 和最多一名 verifier；owner只向一名verifier请求有界复核，不广播、不增加第二verifier。
 5. `__open-member` 的基础启动兼容下限为支持 `--name` 的 Claude Code 2.1.76；Windows 原生消息验收使用 Claude Code 2.1.248 或更高版本。`__open-member` 启动的 session 带 `--name <member-name>`；Commander/成员先在与目标会话相同的 Claude Code 配置域用 `claude agents --json` 把精确 member cwd 唯一映射到实际 name，再要求该 name 在 `ListAgents` 中恰好可达，只有两边唯一相交才用 `SendMessage` 完成定向协作，并同时核对发送 `success:true` 与接收方 incoming record。inventory 单独不能证明可达，`ListAgents` 单独不能证明成员目录身份，仅出现 tool call 或 `success:false` 均不算送达；跨会话 `SendMessage` 不能冒充 user/direct-session correction，也不能扩大授权。
 6. Reviewer round 1 若为 `needs-evidence` 则返回原 owner；补证后只追加完整 round 2，绑定 current finding/evidence SHA，实际 decision 由证据决定，不预填 `accepted`；若最终为 accepted，再改变承重输入后该 accepted stale。

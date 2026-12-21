@@ -139,7 +139,7 @@ func TestCommanderLaunchUsesFreshAndCurrentSkillSources(t *testing.T) {
 			if !strings.Contains(got.Args[3], ".steamai-vnext/CLAUDE.md") || !strings.Contains(got.Args[3], "压缩") {
 				t.Fatalf("Commander 启动或续聊缺少压缩后的项目入口: %v", got.Args)
 			}
-			for _, phrase := range []string{"本会话是 Commander", "遇阻", "交卷或准备等待", "排障前的分工", "采信成员结论前的核验", "连续多轮", "答完一轮", "读 .steamai-vnext/CLAUDE.md 的协作章程和交接", "尚未派出的交付", "开发分工或改派前读本项目 .claude/skills/steamai/SKILL.md 首节", "开发前的复用判断也见该页", "子 agent 按本项目约定使用"} {
+			for _, phrase := range []string{"本会话是 Commander", "核对用户纠偏、协作章程和交接", "停工、采信成员结论前的核验", "分工改派和开发前的复用判断", "本项目 .claude/skills/steamai/SKILL.md 首节", "子 agent 按本项目约定使用"} {
 				if !strings.Contains(got.Args[3], phrase) {
 					t.Fatalf("Commander 启动或续聊缺少章程与未完交付导航 %q: %v", phrase, got.Args)
 				}
@@ -272,7 +272,7 @@ func TestLaunchSkipsUnverifiedRuleSources(t *testing.T) {
 					args = launch(entry.cli)
 					assertRoleLaunch(t, args, "sonnet", "default", []string{"--system-prompt-snapshot", "off", entry.flag})
 				}
-				if strings.Contains(args[3], "开发分工或改派前读本项目") == tc.skill || strings.Contains(args[3], "SKILL.md 的「现有项目：接班与换班」") != (entry.cli == "" && !tc.skill) {
+				if strings.Contains(args[3], ".claude/skills/steamai/SKILL.md 首节") == tc.skill || strings.Contains(args[3], "SKILL.md 的「现有项目：接班与换班」") != (entry.cli == "" && !tc.skill) {
 					t.Fatalf("Commander 规则导航不符: %q", args)
 				}
 			}
@@ -382,10 +382,10 @@ func TestOpenMemberIsVisibleAndBoundToMemberDirectory(t *testing.T) {
 		t.Fatalf("新成员从实际 cwd 无法定位项目内换班说明：%q", p.attached[0].Args[6])
 	}
 	hint := p.attached[0].Args[3]
-	if !strings.Contains(hint, "本会话是正式成员") || !strings.Contains(hint, "压缩") || !strings.Contains(hint, " ./CLAUDE.md ") || !strings.Contains(hint, " ../../CLAUDE.md ") || !strings.Contains(hint, "多人开发的协作边界和新做功能前的复用判断见 ../../pack-snapshot/common/policies/agent-team.md") {
+	if !strings.Contains(hint, "本会话是正式成员") || !strings.Contains(hint, "压缩") || !strings.Contains(hint, " ./CLAUDE.md ") || !strings.Contains(hint, " ../../CLAUDE.md ") || !strings.Contains(hint, "停工、改派、归因和发消息前的核验及开发复用见 ../../pack-snapshot/common/policies/agent-team.md") {
 		t.Fatalf("成员会话缺少压缩后的成员与 case 入口: %s", hint)
 	}
-	if strings.Contains(hint, "本会话是 Commander") || strings.Contains(hint, "读 .steamai-vnext/CLAUDE.md 的协作章程和交接") {
+	if strings.Contains(hint, "本会话是 Commander") || strings.Contains(hint, "核对用户纠偏、协作章程和交接") {
 		t.Fatalf("成员会话混入 Commander 导航: %s", hint)
 	}
 	assertIndependentSessionEnvironment(t, p.attached[0].Env)

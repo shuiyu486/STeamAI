@@ -34,7 +34,7 @@ func TestDocSizeBudgetsAreAdvisory(t *testing.T) {
 	if err := a.run([]string{"check"}); err != nil {
 		t.Fatal(err)
 	}
-	contains("项目框架完整", "说明文件（每个会话启动时全文加载）：主档 ", "/24000 字符；成员任务文件最大 ", "/10000 字符")
+	contains("项目框架完整", "说明文件（每个会话启动时全文加载）：主档 ", "/60000 字节（", "字符）；成员任务文件各项最大 ", "/24000 字节，")
 	if strings.Contains(out.String(), "builder") || strings.Contains(out.String(), "提醒") {
 		t.Fatalf("预算内不该点名成员或提醒:\n%s", out.String())
 	}
@@ -45,6 +45,22 @@ func TestDocSizeBudgetsAreAdvisory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 中英混排超过旧字符线，但字节仍有余量。check 和换班不能误催精简。
+	if err := os.WriteFile(markerPath, append(append([]byte{}, base...), "\n"+strings.Repeat("文ab", 8000)...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(memberPath, []byte(strings.Repeat("文ab", 4500)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := a.run([]string{"check"}); err != nil {
+		t.Fatal(err)
+	}
+	contains("成员任务文件各项最大 22500/24000 字节，13500 字符")
+	if report := handoffDocReport(filepath.Dir(memberPath)); strings.Contains(out.String()+report, "提醒") {
+		t.Fatalf("字节未超预算不应提醒：%s\n%s", out.String(), report)
+	}
+
 	// 主档超预算：Commander 的会话提示和控制台都有提醒；成员会话不替 Commander 操心主档。
 	inflated := append(append([]byte{}, base...), "\n## Commander 交接\n"+strings.Repeat("旧", 24001)+"\n"...)
 	if err := os.WriteFile(markerPath, inflated, 0o644); err != nil {
@@ -55,12 +71,13 @@ func TestDocSizeBudgetsAreAdvisory(t *testing.T) {
 		t.Fatal(err)
 	}
 	prompt := p.attached[0].Args[3]
-	for _, want := range []string{"启动器检查：说明文件超过字符预算", ".steamai-vnext/CLAUDE.md 有 24", "超过 24000 字符预算", "steamai __archive-handoff", "不影响框架更新"} {
+	mainSize := fmt.Sprintf(".steamai-vnext/CLAUDE.md 有 %d 字节，超过 60000 字节预算", len(inflated))
+	for _, want := range []string{"启动器检查：说明文件超过预算", mainSize, "steamai __archive-handoff", "不影响框架更新"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("Commander 提示缺少 %q:\n%s", want, prompt)
 		}
 	}
-	contains("提醒：.steamai-vnext/CLAUDE.md 有 24", "steamai __archive-handoff")
+	contains("提醒："+mainSize, "steamai __archive-handoff")
 	out.Reset()
 	if err := a.run([]string{"__open-member", "--new-session", "builder"}); err != nil {
 		t.Fatal(err)
@@ -84,12 +101,12 @@ func TestDocSizeBudgetsAreAdvisory(t *testing.T) {
 	if err := a.run([]string{"__open-member", "--continue", "builder"}); err != nil {
 		t.Fatal(err)
 	}
-	contains("提醒：.steamai-vnext/members/builder/CLAUDE.md 有 10001 字符")
+	contains("提醒：.steamai-vnext/members/builder/CLAUDE.md 有 30003 字节")
 	if err := a.run(p.visible[1].Args); err != nil {
 		t.Fatal(err)
 	}
 	memberPrompt = p.attached[2].Args[3]
-	if !strings.Contains(memberPrompt, "启动器检查：你的任务文件 ./CLAUDE.md 有 10001 字符，超过 10000 字符预算") || !strings.Contains(memberPrompt, "你的单写文件") {
+	if !strings.Contains(memberPrompt, "启动器检查：你的任务文件 ./CLAUDE.md 有 30003 字节，超过 24000 字节预算") || !strings.Contains(memberPrompt, "你的单写文件") {
 		t.Fatalf("成员会话没有收到自己任务文件的超预算提醒: %s", memberPrompt)
 	}
 	if strings.Contains(memberPrompt, ".steamai-vnext/CLAUDE.md 有") {
@@ -101,9 +118,26 @@ func TestDocSizeBudgetsAreAdvisory(t *testing.T) {
 	if err := a.run([]string{"check"}); err != nil {
 		t.Fatalf("说明文件超预算不该让 check 失败: %v", err)
 	}
-	contains("项目框架完整", "成员任务文件最大 10001 字符（预算 10000）", "提醒：.steamai-vnext/CLAUDE.md 有 24", "提醒：.steamai-vnext/members/builder/CLAUDE.md 有 10001 字符")
+	contains("项目框架完整", "成员任务文件各项最大 30003/24000 字节，10001 字符", "提醒："+mainSize, "提醒：.steamai-vnext/members/builder/CLAUDE.md 有 30003 字节")
 	if state, _, err := inspectProject(root); err != nil || state != caseCurrent {
 		t.Fatalf("说明文件超预算不该让完全核对不通过: %v", err)
+	}
+}
+
+func TestDocByteLimitsAreAdvisoryAtHandoff(t *testing.T) {
+	root := t.TempDir()
+	materializeCurrentCaseFixture(t, root, "builder")
+	dir := filepath.Join(root, ".steamai-vnext", "members", "builder")
+	path := filepath.Join(dir, "CLAUDE.md")
+	for _, extra := range []string{"", "!"} {
+		if err := os.WriteFile(path, []byte(strings.Repeat("文", 8000)+extra), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		report := handoffDocReport(dir)
+		if strings.Contains(report, "提醒：") != (extra != "") || !strings.Contains(report, "字节 / SHA-256") ||
+			extra != "" && !strings.Contains(report, "有 24001 字节，超过 24000 字节预算（8001 字符）") {
+			t.Fatalf("成员交接字节边界不符：%s", report)
+		}
 	}
 }
 
@@ -187,7 +221,7 @@ func TestHandoffDocReportCarriesMeasuredNumbersOnly(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte(strings.Repeat("任", 10001)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if report := handoffDocReport(dir); !strings.Contains(report, "提醒：.steamai-vnext/members/worker/CLAUDE.md 有 10001 字符") {
+	if report := handoffDocReport(dir); !strings.Contains(report, "提醒：.steamai-vnext/members/worker/CLAUDE.md 有 30003 字节") {
 		t.Fatalf("任务文件超预算时回执后应有提醒:\n%s", report)
 	}
 }

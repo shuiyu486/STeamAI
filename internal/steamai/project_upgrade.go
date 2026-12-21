@@ -85,21 +85,19 @@ func (a *app) checkProject(args []string) error {
 
 // docSizeSummary 是 check 的一行汇总：预算内不点名成员，不把成员或任务带进输出。
 func docSizeSummary(sizes []casebootstrap.DocSize) string {
-	main, largest := "主档读不出", -1
+	main, chars, bytes := "主档读不出", -1, -1
 	for _, size := range sizes {
 		if size.IsCaseDoc() {
-			main = fmt.Sprintf("主档 %d/%d 字符", size.Chars, size.Budget)
-		} else if size.Chars > largest {
-			largest = size.Chars
+			main = fmt.Sprintf("主档 %d/%d 字节（%d 字符）", size.Bytes, casebootstrap.CaseDocBudgetBytes, size.Chars)
+		} else {
+			// 最长和最大的可能不是同一份任务文件。
+			chars, bytes = max(chars, size.Chars), max(bytes, size.Bytes)
 		}
 	}
-	if largest < 0 {
+	if chars < 0 {
 		return main + "；没有可量的成员任务文件"
 	}
-	if largest > casebootstrap.MemberDocBudgetChars {
-		return fmt.Sprintf("%s；成员任务文件最大 %d 字符（预算 %d）", main, largest, casebootstrap.MemberDocBudgetChars)
-	}
-	return fmt.Sprintf("%s；成员任务文件最大 %d/%d 字符", main, largest, casebootstrap.MemberDocBudgetChars)
+	return fmt.Sprintf("%s；成员任务文件各项最大 %d/%d 字节，%d 字符", main, bytes, casebootstrap.MemberDocBudgetBytes, chars)
 }
 
 func (a *app) upgradeProject(args []string) error {
